@@ -1,15 +1,20 @@
 package com.cortex.engine.core.apps
 
 import android.content.Context
-import android.util.Log
+import com.cortex.engine.core.EngineLog
+import com.cortex.engine.core.storage.RootLayout
+import com.cortex.engine.core.storage.UidConfig
+import com.cortex.engine.core.storage.UserConfig
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * Installed-app index.
+ * Installed-app index (`root/system/packages.json`).
  *
- * One lock around mutations, reads served from an immutable snapshot so a
- * launcher never observes a half-written list.
+ * The per-app `package.conf` under `root/data/app/<pkg>/` is the human-readable
+ * mirror; this file is the one the engine reads at startup. Mutations are
+ * serialized and the write is a rename, so a kill mid-install leaves the previous
+ * index intact.
  */
 object PackageRepository {
 
@@ -23,16 +28,19 @@ object PackageRepository {
     private var loaded = false
 
     private fun indexFile(context: Context): File =
-        File(File(context.filesDir, "virtual"), FILE_NAME)
+        File(RootLayout.system(context), FILE_NAME)
 
     fun load(context: Context) {
         if (loaded) return
         synchronized(lock) {
             if (loaded) return
+            RootLayout.prepare(context)
+            UserConfig.load(context)
+            UidConfig.load(context)
             apps.clear()
             apps.addAll(InstalledApp.load(indexFile(context)))
             loaded = true
-            Log.i(TAG, "loaded ${apps.size} app(s)")
+            EngineLog.i(TAG, "loaded ${apps.size} app(s), users=${UserConfig.all().size}")
         }
     }
 
@@ -48,7 +56,7 @@ object PackageRepository {
             apps.add(app)
             persist(context)
         }
-        Log.i(TAG, "installed ${app.packageName} v${app.versionCode} (${app.activities.size} activities)")
+        EngineLog.i(TAG, "installed ${app.packageName} v${app.versionCode} (${app.activities.size} activities)")
     }
 
     fun remove(context: Context, packageName: String): Boolean {
@@ -58,8 +66,10 @@ object PackageRepository {
             hit
         }
         if (removed) {
-            StorageRepository.appDir(context, packageName).deleteRecursively()
-            StorageRepository.dataDir(context, packageName).deleteRecursively()
+            RootLayout.appDir(context, packageName).deleteRecursively()
+            RootLayout.userData(context, packageName, 0).deleteRecursively()
+            UidConfig.release(context, packageName)
+            EngineLog.i(TAG, "removed $packageName")
         }
         return removed
     }

@@ -23,10 +23,29 @@ host (Flutter)                                 :engine              :p0 .. :p3
 | `engine/core` | role detection, registry, slot allocator, IO policy, proxy bridge |
 | `engine/stub` | the 16 manifest entry points (`ProxyActivity$P0..`, providers, daemon) |
 | `engine/native` | `libcortex.so` — IO policy table, arm64 inline hook, JNI bridge |
+| `engine/core/storage` | `RootLayout` — the on-device shell tree |
 | `host/` | Flutter app + `HostApp` + `MainActivity` bridge |
 
 Two Gradle roots on purpose: `engine-build/` builds and tests the engine alone,
 `host/android/` pulls the same modules in when Flutter builds the APK.
+
+## On-device storage
+
+Everything a guest touches lives under `<host data>/root`, laid out like the
+platform's own tree:
+
+```
+root/
+  system/{accounts.conf, uid.conf, user.conf, shared-user.conf}
+  data/app/<pkg>/{base.apk, lib/<abi>/, package.conf}
+  data/user/0/<pkg>/{files, cache, databases, lib}
+  data/user_de/0/<pkg>/
+  cache/  proc/
+```
+
+A guest sees `/data/app/<pkg>/base.apk` and `/data/user/0/<pkg>`; the IO policy
+maps those onto `root/` through `openat`/`faccessat`/`mkdirat`/`statx` hooks. The
+host's own `files/` paths are never handed to a guest.
 
 ## Contract
 

@@ -183,9 +183,9 @@ private class GuestContextWrapper(
 
     override fun getApplicationInfo(): ApplicationInfo = guestAppInfo
 
-    override fun getFilesDir(): File = File(guestDataDir, "files").apply { mkdirs() }
+    override fun getFilesDir(): File = File(guestDataDir, "files")
 
-    override fun getCacheDir(): File = File(guestDataDir, "cache").apply { mkdirs() }
+    override fun getCacheDir(): File = File(guestDataDir, "cache")
 
-    override fun getCodeCacheDir(): File = File(guestDataDir, "code_cache").apply { mkdirs() }
+    override fun getCodeCacheDir(): File = File(guestDataDir, "code_cache")
 }

@@ -1,5 +1,6 @@
 package com.cortex.engine.core.apps
 
+import com.cortex.engine.core.storage.RootLayout
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -7,8 +8,9 @@ import java.io.File
 /**
  * One installed guest app.
  *
- * Persisted as flat JSON rather than SQLite: the record is small, the write is
- * atomic, and a corrupt file can be rebuilt from the APKs on disk.
+ * Real paths point into the engine's `root/` tree; guest paths are what the app
+ * itself sees (`/data/app/<pkg>/base.apk`, `/data/user/0/<pkg>`). Keeping both in
+ * one record stops the two views from drifting apart.
  */
 data class InstalledApp(
     val packageName: String,
@@ -19,8 +21,14 @@ data class InstalledApp(
     val dataDir: String,
     val libDir: String,
     val activities: List<String>,
+    val userId: Int = 0,
+    val appId: Int = 0,
     val installedAt: Long = System.currentTimeMillis(),
 ) {
+    val guestApkPath: String get() = RootLayout.guestApk(packageName)
+    val guestDataDir: String get() = RootLayout.guestData(packageName, userId)
+    val uidLabel: String get() = "u${userId}_a$appId"
+
     fun toJson(): JSONObject = JSONObject().apply {
         put("package", packageName)
         put("label", label)
@@ -30,6 +38,8 @@ data class InstalledApp(
         put("data", dataDir)
         put("lib", libDir)
         put("activities", JSONArray(activities))
+        put("userId", userId)
+        put("appId", appId)
         put("installedAt", installedAt)
     }
 
@@ -49,6 +59,8 @@ data class InstalledApp(
             activities = json.optJSONArray("activities")?.let { array ->
                 (0 until array.length()).map(array::getString)
             } ?: emptyList(),
+            userId = json.optInt("userId", 0),
+            appId = json.optInt("appId", 0),
             installedAt = json.optLong("installedAt"),
         )
 
@@ -58,21 +70,19 @@ data class InstalledApp(
                 val root = JSONObject(file.readText())
                 val array = root.optJSONArray("apps") ?: return emptyList()
                 (0 until array.length()).map { fromJson(array.getJSONObject(it)) }
-            }.getOrElse { emptyList() }
+            }.getOrDefault(emptyList())
         }
 
-        fun save(file: File, apps: Collection<InstalledApp>) {
-            val array = JSONArray()
-            apps.forEach { array.put(it.toJson()) }
-            val payload = JSONObject().put("apps", array).toString()
-
-            // Write-then-rename: a kill mid-write must not truncate the index.
-            val tmp = File(file.parentFile, file.name + ".tmp")
-            tmp.parentFile?.mkdirs()
-            tmp.writeText(payload)
-            if (!tmp.renameTo(file)) {
+        fun save(file: File, apps: List<InstalledApp>) {
+            file.parentFile?.mkdirs()
+            val json = JSONObject().put("apps", JSONArray().apply {
+                apps.forEach { put(it.toJson()) }
+            })
+            val staged = File(file.parentFile, file.name + ".tmp")
+            staged.writeText(json.toString())
+            if (!staged.renameTo(file)) {
                 file.delete()
-                tmp.renameTo(file)
+                staged.renameTo(file)
             }
         }
     }

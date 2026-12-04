@@ -366,12 +366,23 @@ def audit_b3() -> None:
     for name in (
         "apps/PackageRepository.kt",
         "apps/AppInstaller.kt",
-        "apps/StorageRepository.kt",
         "apps/GuestClassLoaders.kt",
         "apps/InstalledApp.kt",
+        "storage/RootLayout.kt",
+        "storage/UserConfig.kt",
+        "storage/UidConfig.kt",
     ):
         if not os.path.exists(os.path.join(core, name)):
             problems.append(f"B3 component missing: {name}")
+
+    layout = read(os.path.join(core, "storage/RootLayout.kt"))
+    for needle in ("data/app", "data/user", "uid.conf", "user.conf", "shared-user.conf"):
+        if needle not in layout:
+            problems.append(f"RootLayout is missing the {needle} part of the shell tree")
+
+    bootstrap = read(os.path.join(core, "ClientBootstrap.kt"))
+    if "Native.installHooks()" not in bootstrap:
+        problems.append("client attach never installs the syscall hooks")
 
     installer = read(os.path.join(core, "apps/AppInstaller.kt"))
     if "installInstalledPackage" not in installer:

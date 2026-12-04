@@ -145,7 +145,7 @@ object GuestLauncher {
             putExtra(GuestIntent.EXTRA_GUEST_CLASS, activityClass)
             putExtra(GuestIntent.EXTRA_GUEST_PACKAGE, app.packageName)
             putExtra(GuestIntent.EXTRA_GUEST_APK, app.apkPath)
-            putExtra(GuestIntent.EXTRA_GUEST_DATA, app.dataDir)
+            putExtra(GuestIntent.EXTRA_GUEST_DATA, app.guestDataDir)
             putExtra(GuestIntent.EXTRA_GUEST_LIB, app.libDir)
         }
 
@@ -169,12 +169,14 @@ object GuestLauncher {
             packageName = app.packageName,
             processName = ":p$slotId",
             slotId = slotId,
-            userId = 0,
-            appId = Math.abs(app.packageName.hashCode()),
+            userId = app.userId,
+            appId = app.appId,
             flags = 0,
             dataDir = app.dataDir,
             sourceDir = app.apkPath,
             nativeLibDir = app.libDir,
+            guestApkPath = app.guestApkPath,
+            guestDataDir = app.guestDataDir,
         )
 
         val bundle = EngineBundles.bundleOf(EngineContract.KEY_CLIENT_CONFIG to config)

@@ -10,7 +10,7 @@ package com.cortex.engine.api
 object EngineContract {
 
     /** Bumped whenever a key name or payload layout changes. */
-    const val VERSION: Int = 1
+    const val VERSION: Int = 2
 
     /** Provider method: attach a freshly spawned client process to the engine. */
     const val METHOD_ATTACH: String = "engine.v1.attach"

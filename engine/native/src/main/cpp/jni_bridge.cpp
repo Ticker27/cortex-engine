@@ -4,6 +4,7 @@
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <stdarg.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
@@ -15,6 +16,7 @@
 #include "log.h"
 
 namespace {
+
 
 constexpr const char* kNativeClass = "com/cortex/engine/core/Native";
 
@@ -63,6 +65,22 @@ int hook_faccessat(int dirfd, const char* pathname, int mode, int flags) {
 
     const std::string translated = translateForCurrentUid(pathname);
     return static_cast<int>(syscall(__NR_faccessat, dirfd, translated.c_str(), mode, flags));
+}
+
+static int (*orig_mkdirat)(int, const char*, mode_t) = nullptr;
+
+int hook_mkdirat(int dirfd, const char* pathname, mode_t mode) {
+    if (pathname == nullptr) return -1;
+    const std::string translated = translateForCurrentUid(pathname);
+    return static_cast<int>(syscall(__NR_mkdirat, dirfd, translated.c_str(), mode));
+}
+
+static int (*orig_statx)(int, const char*, int, unsigned int, void*) = nullptr;
+
+int hook_statx(int dirfd, const char* pathname, int flags, unsigned int mask, void* buf) {
+    if (pathname == nullptr) return -1;
+    const std::string translated = translateForCurrentUid(pathname);
+    return static_cast<int>(syscall(__NR_statx, dirfd, translated.c_str(), flags, mask, buf));
 }
 
 void* resolve(const char* symbol) {
@@ -133,6 +151,10 @@ jboolean jni_install_hooks(JNIEnv*, jclass) {
                          reinterpret_cast<void**>(&orig_openat));
     ok |= installOne("faccessat", reinterpret_cast<void*>(&hook_faccessat),
                      reinterpret_cast<void**>(&orig_faccessat));
+    ok |= installOne("mkdirat", reinterpret_cast<void*>(&hook_mkdirat),
+                     reinterpret_cast<void**>(&orig_mkdirat));
+    ok |= installOne("statx", reinterpret_cast<void*>(&hook_statx),
+                     reinterpret_cast<void**>(&orig_statx));
     LOGI("installHooks: %s (sdk=%d)", ok ? "partial" : "none", g_sdk);
     return ok ? JNI_TRUE : JNI_FALSE;
 }
