@@ -36,7 +36,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "snake_host"
+rootProject.name = "cortex_host"
 
 include(":app")
 

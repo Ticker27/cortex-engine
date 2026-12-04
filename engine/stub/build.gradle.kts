@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.snake.engine.stub"
+    namespace = "com.cortex.engine.stub"
     compileSdk = 35
 
     defaultConfig {

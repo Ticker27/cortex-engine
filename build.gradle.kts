@@ -8,8 +8,8 @@ plugins {
 }
 
 subprojects {
-    group = "com.snake.engine"
-    version = "0.1.0"
+    group = "com.cortex.engine"
+    version = "1.0.0"
 
     tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
         compilerOptions {

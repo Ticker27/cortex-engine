@@ -4,15 +4,15 @@ import 'package:flutter/services.dart';
 /// Thin UI over the engine. Every call crosses the platform channel once and
 /// returns plain data; the engine never calls back into Dart while a guest app
 /// is running, so this page cannot be starved by guest code.
-void main() => runApp(const SnakeApp());
+void main() => runApp(const CortexApp());
 
-class SnakeApp extends StatelessWidget {
-  const SnakeApp({super.key});
+class CortexApp extends StatelessWidget {
+  const CortexApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Snake Engine',
+      title: 'Cortex Engine',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF7BD88F)),
@@ -84,7 +84,7 @@ class InstalledAppView {
 }
 
 class EngineClient {
-  static const _channel = MethodChannel('snake/engine');
+  static const _channel = MethodChannel('cortex/engine');
 
   Future<EngineStatus> status() async {
     final result = await _channel.invokeMethod<Map<Object?, Object?>>('status');
@@ -142,7 +142,7 @@ class _DashboardPageState extends State<DashboardPage> {
   List<InstalledAppView> _apps = const [];
   String? _error;
   String _probe = '/data/data/com.example.guest/files/db.sqlite';
-  String _importPackage = 'com.snake.guest';
+  String _importPackage = 'com.cortex.guest';
   bool _busy = false;
 
   @override
@@ -211,7 +211,7 @@ class _DashboardPageState extends State<DashboardPage> {
     final status = _status;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Snake Engine'),
+        title: const Text('Cortex Engine'),
         actions: [
           if (_busy)
             const Padding(

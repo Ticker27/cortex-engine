@@ -2,7 +2,7 @@
 
 #include <cstddef>
 
-namespace snake::hook {
+namespace cortex::hook {
 
 /**
  * Patch the first 16 bytes of [target] with an absolute branch to
@@ -19,4 +19,4 @@ bool installInline(void* target, void* replacement, void** original, char* error
 /** True when [target] already carries the patch emitted by installInline. */
 bool isPatched(const void* target);
 
-}  // namespace snake::hook
+}  // namespace cortex::hook

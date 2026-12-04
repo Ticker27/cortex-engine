@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace = "com.snake.engine.nativelib"
+    namespace = "com.cortex.engine.nativelib"
     compileSdk = 35
     ndkVersion = "27.0.12077973"
 
@@ -18,7 +18,7 @@ android {
         ndk {
             // 32-bit needs a separate hook implementation. x86_64 exists so the
             // engine can be exercised on an emulator; the hook is inert there.
-            abiFilters += (providers.gradleProperty("snakeAbis").orNull
+            abiFilters += (providers.gradleProperty("cortexAbis").orNull
                 ?: "arm64-v8a,x86_64").split(",")
         }
     }

@@ -7,7 +7,7 @@
 
 #include "log.h"
 
-namespace snake::io {
+namespace cortex::io {
 namespace {
 
 std::shared_mutex g_mutex;
@@ -98,4 +98,4 @@ bool denied(const std::string& path, int uid) {
     return rule != nullptr && (rule->flags & kDeny) != 0;
 }
 
-}  // namespace snake::io
+}  // namespace cortex::io

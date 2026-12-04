@@ -16,7 +16,7 @@
 
 namespace {
 
-constexpr const char* kNativeClass = "com/snake/engine/core/Native";
+constexpr const char* kNativeClass = "com/cortex/engine/core/Native";
 
 JavaVM* g_vm = nullptr;
 jobject g_callback = nullptr;
@@ -29,7 +29,7 @@ int (*orig_faccessat)(int, const char*, int, int) = nullptr;
 
 std::string translateForCurrentUid(const char* path) {
     if (path == nullptr) return {};
-    return snake::io::translate(path, static_cast<int>(getuid()));
+    return cortex::io::translate(path, static_cast<int>(getuid()));
 }
 
 int hook_openat(int dirfd, const char* pathname, int flags, ...) {
@@ -42,7 +42,7 @@ int hook_openat(int dirfd, const char* pathname, int flags, ...) {
             va_end(ap);
         }
 
-        if (snake::io::denied(pathname, static_cast<int>(getuid()))) {
+        if (cortex::io::denied(pathname, static_cast<int>(getuid()))) {
             errno = EACCES;
             return -1;
         }
@@ -56,7 +56,7 @@ int hook_openat(int dirfd, const char* pathname, int flags, ...) {
 int hook_faccessat(int dirfd, const char* pathname, int mode, int flags) {
     if (pathname == nullptr) return -1;
 
-    if (snake::io::denied(pathname, static_cast<int>(getuid()))) {
+    if (cortex::io::denied(pathname, static_cast<int>(getuid()))) {
         errno = EACCES;
         return -1;
     }
@@ -80,7 +80,7 @@ bool installOne(const char* symbol, void* replacement, void** original) {
         return false;
     }
     char error[160] = {0};
-    if (!snake::hook::installInline(target, replacement, original, error, sizeof(error))) {
+    if (!cortex::hook::installInline(target, replacement, original, error, sizeof(error))) {
         LOGE("hook %s failed: %s", symbol, error);
         return false;
     }
@@ -98,35 +98,35 @@ jboolean jni_init(JNIEnv*, jclass, jint sdk) {
 void jni_add_rule(JNIEnv* env, jclass, jstring from, jstring to, jint uid, jint flags) {
     const char* f = env->GetStringUTFChars(from, nullptr);
     const char* t = env->GetStringUTFChars(to, nullptr);
-    snake::io::add(f, t, uid, flags);
+    cortex::io::add(f, t, uid, flags);
     env->ReleaseStringUTFChars(from, f);
     env->ReleaseStringUTFChars(to, t);
 }
 
 jboolean jni_remove_rule(JNIEnv* env, jclass, jstring from, jint uid) {
     const char* f = env->GetStringUTFChars(from, nullptr);
-    const bool removed = snake::io::remove(f, uid);
+    const bool removed = cortex::io::remove(f, uid);
     env->ReleaseStringUTFChars(from, f);
     return removed ? JNI_TRUE : JNI_FALSE;
 }
 
 jstring jni_translate(JNIEnv* env, jclass, jstring path) {
     const char* p = env->GetStringUTFChars(path, nullptr);
-    const std::string out = snake::io::translate(p, static_cast<int>(getuid()));
+    const std::string out = cortex::io::translate(p, static_cast<int>(getuid()));
     env->ReleaseStringUTFChars(path, p);
     return env->NewStringUTF(out.c_str());
 }
 
 jboolean jni_denied(JNIEnv* env, jclass, jstring path) {
     const char* p = env->GetStringUTFChars(path, nullptr);
-    const bool denied = snake::io::denied(p, static_cast<int>(getuid()));
+    const bool denied = cortex::io::denied(p, static_cast<int>(getuid()));
     env->ReleaseStringUTFChars(path, p);
     return denied ? JNI_TRUE : JNI_FALSE;
 }
 
-void jni_clear(JNIEnv*, jclass) { snake::io::clear(); }
+void jni_clear(JNIEnv*, jclass) { cortex::io::clear(); }
 
-jint jni_rule_count(JNIEnv*, jclass) { return static_cast<jint>(snake::io::size()); }
+jint jni_rule_count(JNIEnv*, jclass) { return static_cast<jint>(cortex::io::size()); }
 
 jboolean jni_install_hooks(JNIEnv*, jclass) {
     bool ok = installOne("openat", reinterpret_cast<void*>(&hook_openat),
@@ -148,19 +148,19 @@ void jni_set_callback(JNIEnv* env, jclass, jobject callback) {
 }
 
 // JNINativeMethod stores non-const char*; the literals below are never written.
-#define SNAKE_JNI(name, sig, fn) \
+#define CORTEX_JNI(name, sig, fn) \
     { const_cast<char*>(name), const_cast<char*>(sig), reinterpret_cast<void*>(fn) }
 
 const JNINativeMethod kMethods[] = {
-        SNAKE_JNI("nativeInit", "(I)Z", &jni_init),
-        SNAKE_JNI("nativeAddIoRule", "(Ljava/lang/String;Ljava/lang/String;II)V", &jni_add_rule),
-        SNAKE_JNI("nativeRemoveIoRule", "(Ljava/lang/String;I)Z", &jni_remove_rule),
-        SNAKE_JNI("nativeTranslate", "(Ljava/lang/String;)Ljava/lang/String;", &jni_translate),
-        SNAKE_JNI("nativeIsDenied", "(Ljava/lang/String;)Z", &jni_denied),
-        SNAKE_JNI("nativeClearIoRules", "()V", &jni_clear),
-        SNAKE_JNI("nativeIoRuleCount", "()I", &jni_rule_count),
-        SNAKE_JNI("nativeInstallHooks", "()Z", &jni_install_hooks),
-        SNAKE_JNI("nativeSetCallback", "(Ljava/lang/Object;)V", &jni_set_callback),
+        CORTEX_JNI("nativeInit", "(I)Z", &jni_init),
+        CORTEX_JNI("nativeAddIoRule", "(Ljava/lang/String;Ljava/lang/String;II)V", &jni_add_rule),
+        CORTEX_JNI("nativeRemoveIoRule", "(Ljava/lang/String;I)Z", &jni_remove_rule),
+        CORTEX_JNI("nativeTranslate", "(Ljava/lang/String;)Ljava/lang/String;", &jni_translate),
+        CORTEX_JNI("nativeIsDenied", "(Ljava/lang/String;)Z", &jni_denied),
+        CORTEX_JNI("nativeClearIoRules", "()V", &jni_clear),
+        CORTEX_JNI("nativeIoRuleCount", "()I", &jni_rule_count),
+        CORTEX_JNI("nativeInstallHooks", "()Z", &jni_install_hooks),
+        CORTEX_JNI("nativeSetCallback", "(Ljava/lang/Object;)V", &jni_set_callback),
 };
 
 }  // namespace

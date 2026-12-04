@@ -5,23 +5,23 @@ plugins {
 }
 
 android {
-    namespace = "com.snake.host"
+    namespace = "com.cortex"
     compileSdk = 35
     ndkVersion = "27.0.12077973"
 
     defaultConfig {
-        applicationId = "com.snake.host"
+        applicationId = "com.cortex"
         minSdk = 28
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
 
         // Test phase: one ABI only. The engine ships arm64-v8a; 32-bit hooks
         // land in B3, so there is no reason to package three dead ABIs here.
         ndk {
             // Default keeps a device build small; CI also ships an emulator ABI
             // so the test APK is not limited to arm64 hardware.
-            abiFilters += (providers.gradleProperty("snakeAbis").orNull
+            abiFilters += (providers.gradleProperty("cortexAbis").orNull
                 ?: "arm64-v8a").split(",")
         }
     }
@@ -32,9 +32,9 @@ android {
         // not used for anything but local/test installs.
         create("test") {
             storeFile = file("test-keystore.jks")
-            storePassword = "snaketest"
-            keyAlias = "snake"
-            keyPassword = "snaketest"
+            storePassword = "cortextest"
+            keyAlias = "cortex"
+            keyPassword = "cortextest"
         }
     }
 

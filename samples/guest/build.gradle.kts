@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.snake.guest"
+    namespace = "com.cortex.guest"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.snake.guest"
+        applicationId = "com.cortex.guest"
         minSdk = 28
         targetSdk = 35
         versionCode = 1

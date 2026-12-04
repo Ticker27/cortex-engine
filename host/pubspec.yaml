@@ -1,5 +1,5 @@
-name: snake_host
-description: Host UI for the Snake sandbox engine.
+name: cortex_host
+description: Host UI for the Cortex engine.
 publish_to: "none"
 version: 0.1.0+1
 

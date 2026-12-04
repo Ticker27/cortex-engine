@@ -109,7 +109,7 @@ jobs:
 
       - name: Build release APK (AOT libapp.so)
         working-directory: host/android
-        run: ./gradlew :app:assembleRelease --stacktrace --no-daemon -Ptarget-platform=android-arm64,android-x64 -PsnakeAbis=arm64-v8a,x86_64
+        run: ./gradlew :app:assembleRelease --stacktrace --no-daemon -Ptarget-platform=android-arm64,android-x64 -PcortexAbis=arm64-v8a,x86_64
 
       - name: Verify apk
         run: |
@@ -132,7 +132,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: snake-host-apk
+          name: cortex-host-apk
           path: |
             host/android/app/build/outputs/apk/release/*.apk
             samples/guest/build/outputs/apk/debug/*.apk
@@ -149,7 +149,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: snake-host-apk
+          name: cortex-host-apk
           path: dist
 
       - uses: softprops/action-gh-release@v2

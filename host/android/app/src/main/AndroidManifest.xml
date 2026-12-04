@@ -5,7 +5,7 @@
 
     <application
         android:name=".HostApp"
-        android:label="Snake"
+        android:label="Cortex Engine"
         android:icon="@android:drawable/sym_def_app_icon"
         android:extractNativeLibs="false"
         android:supportsRtl="true"

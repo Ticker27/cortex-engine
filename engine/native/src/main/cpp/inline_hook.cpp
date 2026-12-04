@@ -11,7 +11,7 @@
 
 #include "log.h"
 
-namespace snake::hook {
+namespace cortex::hook {
 namespace {
 
 constexpr size_t kPatchSize = 16;      // LDR x17, #8 ; BR x17 ; .quad target
@@ -122,4 +122,4 @@ bool installInline(void* target, void* replacement, void** original, char* error
     return true;
 }
 
-}  // namespace snake::hook
+}  // namespace cortex::hook

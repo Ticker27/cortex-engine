@@ -1,8 +1,9 @@
-# Snake Engine
+# Cortex Engine
 
 Android sandbox engine: a Flutter host process, a `:engine` server process, and N
-guest slots. Structure follows the pattern extracted from `SNAKE.apk`, rebuilt
-with readable names, a versioned wire contract, and a testable core.
+guest slots. The architecture (slot pool, provider-based bootstrap, service
+locator, native policy layer) follows an earlier engine design; the analysis of
+that reference build lives outside this repository and is not a dependency.
 
 ```
 host (Flutter)                                 :engine              :p0 .. :p3
@@ -21,7 +22,7 @@ host (Flutter)                                 :engine              :p0 .. :p3
 | `engine/api` | contracts only, no Android dependency — compiles on a bare JVM |
 | `engine/core` | role detection, registry, slot allocator, IO policy, proxy bridge |
 | `engine/stub` | the 16 manifest entry points (`ProxyActivity$P0..`, providers, daemon) |
-| `engine/native` | `libsnake_engine.so` — IO policy table, arm64 inline hook, JNI bridge |
+| `engine/native` | `libcortex.so` — IO policy table, arm64 inline hook, JNI bridge |
 | `host/` | Flutter app + `HostApp` + `MainActivity` bridge |
 
 Two Gradle roots on purpose: `engine-build/` builds and tests the engine alone,
@@ -68,11 +69,11 @@ Native facts worth knowing before B2:
 ## Device-verified behaviour (B3)
 
 Screenshot in `docs/evidence/b3-guest-activity.png` shows slot 0 running
-`com.snake.guest.GuestActivity` with a `DexClassLoader` over
-`/data/user/0/com.snake.host/files/virtual/apps/com.snake.guest/base.apk`, task 758.
+`com.cortex.guest.GuestActivity` with a `DexClassLoader` over
+`/data/user/0/com.cortex/files/virtual/apps/com.cortex.guest/base.apk`, task 758.
 
 Known limitation at this stage: the guest activity sees the **host** package name and
-resources (`getPackageName()` → `com.snake.host`), because `LoadedApk`/`ContextImpl`
+resources (`getPackageName()` → `com.cortex`), because `LoadedApk`/`ContextImpl`
 are not virtualised yet. That is B4.
 
 ## Build

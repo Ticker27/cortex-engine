@@ -75,7 +75,7 @@ def kotlin_package_index() -> dict[str, set[str]]:
 
 def audit_kotlin_imports() -> None:
     """
-    Resolve every `com.snake.engine.*` import against the engine sources.
+    Resolve every `com.cortex.engine.*` import against the engine sources.
 
     Host sources are scanned too: a stale import that only breaks the app module
     must fail here, not in the release build.
@@ -83,7 +83,7 @@ def audit_kotlin_imports() -> None:
     index = kotlin_package_index()
     for path in all_kotlin_files():
         text = read(path)
-        for imp in re.findall(r"^import\s+(com\.snake\.engine\.[\w.]+)\s*$", text, re.M):
+        for imp in re.findall(r"^import\s+(com\.cortex\.engine\.[\w.]+)\s*$", text, re.M):
             pkg, _, simple = imp.rpartition(".")
             if simple == "*":
                 if pkg not in index:
@@ -136,7 +136,7 @@ def audit_manifest() -> None:
     slot_processes = {p for p in processes if re.fullmatch(r":p\d+", p)}
     declared_slots = len(slot_processes)
 
-    engine = read(os.path.join(ROOT, "engine/core/src/main/kotlin/com/snake/engine/core/Engine.kt"))
+    engine = read(os.path.join(ROOT, "engine/core/src/main/kotlin/com/cortex/engine/core/Engine.kt"))
     match = re.search(r"SLOT_COUNT\s*=\s*(\d+)", engine)
     if match is None:
         problems.append("Engine.SLOT_COUNT not found")
@@ -159,7 +159,7 @@ def audit_manifest() -> None:
                 problems.append(f"manifest is missing {cls}")
 
     contract = read(
-        os.path.join(ROOT, "engine/api/src/main/kotlin/com/snake/engine/api/EngineContract.kt")
+        os.path.join(ROOT, "engine/api/src/main/kotlin/com/cortex/engine/api/EngineContract.kt")
     )
     suffix = re.search(r'PROXY_AUTHORITY_SUFFIX[^"]*"([^"]+)"', contract)
     if suffix is None:
@@ -172,12 +172,12 @@ def audit_manifest() -> None:
     if "${applicationId}" not in text:
         problems.append("stub manifest authorities must be namespaced with ${applicationId}")
 
-    stub_dir = os.path.join(ROOT, "engine/stub/src/main/kotlin/com/snake/engine/stub")
+    stub_dir = os.path.join(ROOT, "engine/stub/src/main/kotlin/com/cortex/engine/stub")
     for name in sorted(os.listdir(stub_dir)):
         if not name.endswith(".kt"):
             continue
         for cls in re.findall(r"^(?:abstract\s+)?class\s+(\w+)", read(os.path.join(stub_dir, name)), re.M):
-            if f"com.snake.engine.stub.{cls}" not in text:
+            if f"com.cortex.engine.stub.{cls}" not in text:
                 problems.append(f"stub class never declared in manifest: {cls} ({name})")
 
 
@@ -215,7 +215,7 @@ def audit_gradle() -> None:
             problems.append(f"{module}/build.gradle.kts missing")
 
     native_build = read(os.path.join(ROOT, "engine/native/build.gradle.kts"))
-    if 'namespace = "com.snake.engine.native"' in native_build:
+    if 'namespace = "com.cortex.engine.native"' in native_build:
         problems.append("native namespace uses the java keyword 'native'")
 
     aliases = catalog_plugin_aliases()
@@ -238,7 +238,7 @@ def audit_api_purity() -> None:
 
 # -------------------------------------------------------------------- JNI ----
 def audit_jni() -> None:
-    kotlin = os.path.join(ROOT, "engine/core/src/main/kotlin/com/snake/engine/core/Native.kt")
+    kotlin = os.path.join(ROOT, "engine/core/src/main/kotlin/com/cortex/engine/core/Native.kt")
     cpp = os.path.join(ROOT, "engine/native/src/main/cpp/jni_bridge.cpp")
     if not (os.path.exists(kotlin) and os.path.exists(cpp)):
         problems.append("JNI bridge files missing")
@@ -246,7 +246,7 @@ def audit_jni() -> None:
 
     expected = set(re.findall(r"external fun (\w+)\(", read(kotlin)))
     registered = set(
-        re.findall(r'(?:\{|\bSNAKE_JNI\()"(\w+)",\s*"', read(cpp))
+        re.findall(r'(?:\{|\bCORTEX_JNI\()"(\w+)",\s*"', read(cpp))
     )
 
     missing = expected - registered
@@ -278,7 +278,7 @@ def audit_jni() -> None:
 def audit_app() -> None:
     manifest = read(os.path.join(ROOT, "host/android/app/src/main/AndroidManifest.xml"))
     app_name = re.search(r'android:name="\.(\w+)"', manifest)
-    host_dir = os.path.join(ROOT, "host/android/app/src/main/kotlin/com/snake/host")
+    host_dir = os.path.join(ROOT, "host/android/app/src/main/kotlin/com/cortex")
     for cls in ("HostApp", "MainActivity"):
         if not os.path.exists(os.path.join(host_dir, f"{cls}.kt")):
             problems.append(f"host class missing: {cls}.kt")
@@ -296,7 +296,7 @@ def audit_app() -> None:
 
 
 def audit_hook_path() -> None:
-    core = os.path.join(ROOT, "engine/core/src/main/kotlin/com/snake/engine/core")
+    core = os.path.join(ROOT, "engine/core/src/main/kotlin/com/cortex/engine/core")
     manifest = read(manifest_path())
 
     if "ProbeGuestActivity" in manifest:
@@ -349,7 +349,7 @@ def audit_abi() -> None:
 
 
 def audit_b3() -> None:
-    core = os.path.join(ROOT, "engine/core/src/main/kotlin/com/snake/engine/core")
+    core = os.path.join(ROOT, "engine/core/src/main/kotlin/com/cortex/engine/core")
     for name in (
         "apps/PackageRepository.kt",
         "apps/AppInstaller.kt",
@@ -403,7 +403,7 @@ def audit_b3() -> None:
 
 
 def audit_test_hook() -> None:
-    receiver = os.path.join(ROOT, "host/android/app/src/main/kotlin/com/snake/host/TestReceiver.kt")
+    receiver = os.path.join(ROOT, "host/android/app/src/main/kotlin/com/cortex/TestReceiver.kt")
     manifest = read(os.path.join(ROOT, "host/android/app/src/main/AndroidManifest.xml"))
     if not os.path.exists(receiver):
         problems.append("TestReceiver.kt missing; the device test path has no CLI entry")
@@ -420,7 +420,7 @@ def audit_test_hook() -> None:
 def audit_flutter_channel() -> None:
     dart = read(os.path.join(ROOT, "host/lib/main.dart"))
     activity = read(
-        os.path.join(ROOT, "host/android/app/src/main/kotlin/com/snake/host/MainActivity.kt")
+        os.path.join(ROOT, "host/android/app/src/main/kotlin/com/cortex/MainActivity.kt")
     )
 
     channel = re.search(r"MethodChannel\('([^']+)'\)", dart)
@@ -440,25 +440,52 @@ def audit_flutter_channel() -> None:
 # ------------------------------------------------------------------- wire ----
 def audit_wire_contract() -> None:
     contract = read(
-        os.path.join(ROOT, "engine/api/src/main/kotlin/com/snake/engine/api/EngineContract.kt")
+        os.path.join(ROOT, "engine/api/src/main/kotlin/com/cortex/engine/api/EngineContract.kt")
     )
     for const in ("METHOD_ATTACH", "METHOD_RESOLVE", "METHOD_PING", "KEY_CLIENT_CONFIG", "KEY_SERVICE_NAME"):
         if const not in contract:
             problems.append(f"EngineContract is missing {const}")
 
-    bridge = read(os.path.join(ROOT, "engine/core/src/main/kotlin/com/snake/engine/core/ProxyBridge.kt"))
+    bridge = read(os.path.join(ROOT, "engine/core/src/main/kotlin/com/cortex/engine/core/ProxyBridge.kt"))
     for const in ("METHOD_ATTACH", "METHOD_PING"):
         if const not in bridge:
             problems.append(f"ProxyBridge does not handle {const}")
 
     provider = read(
-        os.path.join(ROOT, "engine/stub/src/main/kotlin/com/snake/engine/stub/SystemCallProvider.kt")
+        os.path.join(ROOT, "engine/stub/src/main/kotlin/com/cortex/engine/stub/SystemCallProvider.kt")
     )
     if "METHOD_RESOLVE" not in provider:
         problems.append("SystemCallProvider does not handle the resolve method")
 
 
+def audit_naming() -> None:
+    """
+    The reference build and this engine must not share a name. Anything that
+    reintroduces it is a copy/paste slip, not a feature.
+    """
+    forbidden = "sn" + "ake"
+    for path in all_kotlin_files():
+        if forbidden in read(path).lower():
+            problems.append(f"{rel(path)} mentions the reference project name")
+    for dirpath, _, files in os.walk(ROOT):
+        if ".git" in dirpath or "/build/" in dirpath or ".cache" in dirpath:
+            continue
+        for name in files:
+            if name.endswith((".png", ".jar", ".jks")):
+                continue
+            if pathlib_suffix(name) in {".kt", ".kts", ".xml", ".py", ".sh", ".yml", ".md", ".dart", ".pro", ".toml", ".cpp", ".h"}:
+                full = os.path.join(dirpath, name)
+                text = read(full).lower()
+                if forbidden in text:
+                    problems.append(f"{rel(full)} mentions the reference project name")
+
+
+def pathlib_suffix(name: str) -> str:
+    return os.path.splitext(name)[1]
+
+
 def main() -> int:
+    audit_naming()
     audit_manifest()
     audit_gradle()
     audit_kotlin_imports()

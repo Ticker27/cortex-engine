@@ -13,7 +13,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "snake-engine"
+rootProject.name = "cortex-engine"
 
 include(":engine:api")
 include(":engine:core")

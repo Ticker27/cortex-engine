@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <string>
 
-namespace snake::io {
+namespace cortex::io {
 
 enum RuleFlags : int {
     kRecursive = 1 << 0,
@@ -31,4 +31,4 @@ std::string translate(const std::string& path, int uid);
 
 bool denied(const std::string& path, int uid);
 
-}  // namespace snake::io
+}  // namespace cortex::io
