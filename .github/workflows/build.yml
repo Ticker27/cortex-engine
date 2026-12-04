@@ -125,7 +125,7 @@ jobs:
           ls -la "$APK"
           "$BT/apksigner" verify --verbose "$APK"
           "$BT/aapt2" dump badging "$APK" | head -8
-          "$BT/aapt2" dump badging "$APK" | grep -q "sdkVersion:'28'" \
+          "$BT/aapt2" dump badging "$APK" | grep -q "minSdkVersion:'28'" \
             || { echo "::error::minSdkVersion missing or wrong"; exit 1; }
           "$BT/aapt2" dump badging "$APK" | grep -q "targetSdkVersion:'35'" \
             || { echo "::error::targetSdkVersion missing or wrong"; exit 1; }

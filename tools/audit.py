@@ -337,7 +337,7 @@ def audit_abi() -> None:
     workflow = read(os.path.join(ROOT, ".github/workflows/build.yml"))
     if "target-platform=android-arm64" not in workflow:
         problems.append("CI does not pin the flutter target platform")
-    for gate in ("apksigner", "sdkVersion:'28'", "targetSdkVersion:'35'"):
+    for gate in ("apksigner", "minSdkVersion:'28'", "targetSdkVersion:'35'"):
         if gate not in workflow:
             problems.append(f"CI does not verify the packaged apk ({gate})")
 
