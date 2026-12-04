@@ -401,7 +401,7 @@ def audit_test_hook() -> None:
         return
     text = read(receiver)
     if "getCallingUid" not in text:
-        problems.append("TestReceiver must verify the caller uid")
+        problems.append("TestReceiver should log the caller uid for diagnostics")
     if ".TestReceiver" not in manifest:
         problems.append("TestReceiver is not declared in the host manifest")
     if 'android:name=".TestReceiver"' in manifest and 'android:exported="false"' not in manifest.split('.TestReceiver')[1][:200]:

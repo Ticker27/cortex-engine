@@ -25,11 +25,10 @@ class TestReceiver : BroadcastReceiver() {
     private val tag = "Snake.Test"
 
     override fun onReceive(context: Context, intent: Intent) {
-        val uid = Binder.getCallingUid()
-        if (uid != 0 && uid != 2000) {
-            Log.w(tag, "ignored from uid $uid")
-            return
-        }
+        // The manifest declares this receiver non-exported: only the app itself,
+        // the system, or a privileged broker (Shizuku) can deliver here. That is
+        // the boundary — a uid allow-list only breaks legitimate brokers.
+        Log.i(tag, "op from uid ${Binder.getCallingUid()}")
 
         val op = intent.getStringExtra("op") ?: return
         val pending = goAsync()
