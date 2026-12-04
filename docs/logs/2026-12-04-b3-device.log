@@ -1,0 +1,115 @@
+# Cortex engine — device log dump
+# captured: 2026-12-04T14:49:20Z
+# device  : 25062RN2DA Android 16 SDK 36
+
+## installed package
+{
+  "packageName": "com.cortex",
+  "versionName": "1.0.0",
+  "versionCode": "1",
+  "targetSdk": "35",
+  "minSdk": "28",
+  "firstInstallTime": "2026-12-04 21:36:43",
+  "lastUpdateTime": "2026-12-04 21:36:43",
+  "installerPackageName": "null",
+  "dataDir": "/data/user/0/com.cortex",
+  "codePath": "/data/app/~~EauODLBS3LQOcUKeKidu-g==/com.cortex-RyOxcQOt2L83XmmL0WHKqQ=="
+}
+
+## processes
+32170  1357 u0_a367      com.cortex
+32246  1357 u0_a367      com.cortex:engine
+32450  1357 u0_a367      com.cortex:p0
+## virtual storage
+total 2316
+drwx------ 4 u0_a367 u0_a367    3452 2026-12-04 21:37 .
+drwx------ 3 u0_a367 u0_a367    3452 2026-12-04 21:37 ..
+-r-------- 1 u0_a367 u0_a367 2357313 2026-12-04 21:37 base.apk
+drwx------ 2 u0_a367 u0_a367    3452 2026-12-04 21:37 lib
+drwxr-x--x 3 u0_a367 u0_a367    3452 2026-12-04 21:37 oat
+## top activity
+    topResumedActivity=ActivityRecord{79412618 u0 com.cortex/.engine.stub.ProxyActivity$P0 t801}
+
+## logcat — Cortex tags
+12-04 21:49:11.388 32170 32362 E Cortex.Installer: 	at com.cortex.engine.core.apps.AppInstaller.installInstalledPackage(AppInstaller.kt:84)
+12-04 21:49:11.388 32170 32362 E Cortex.Installer: 	at com.cortex.TestReceiver.onReceive$lambda$1(TestReceiver.kt:44)
+12-04 21:49:11.388 32170 32362 E Cortex.Installer: 	at com.cortex.TestReceiver.$r8$lambda$ktY7zmvNtDhalVyOW0euoW0BydE(Unknown Source:0)
+12-04 21:49:11.388 32170 32362 E Cortex.Installer: 	at com.cortex.TestReceiver$$ExternalSyntheticLambda1.run(D8$$SyntheticClass:0)
+12-04 21:49:11.388 32170 32362 E Cortex.Installer: 	at java.lang.Thread.run(Thread.java:1119)
+12-04 21:49:11.388 32170 32362 E Cortex.Installer: Caused by: android.system.ErrnoException: open failed: EACCES (Permission denied)
+12-04 21:49:11.388 32170 32362 E Cortex.Installer: 	at libcore.io.Linux.open(Native Method)
+12-04 21:49:11.388 32170 32362 E Cortex.Installer: 	at libcore.io.ForwardingOs.open(ForwardingOs.java:568)
+12-04 21:49:11.388 32170 32362 E Cortex.Installer: 	at libcore.io.BlockGuardOs.open(BlockGuardOs.java:274)
+12-04 21:49:11.388 32170 32362 E Cortex.Installer: 	at libcore.io.ForwardingOs.open(ForwardingOs.java:568)
+12-04 21:49:11.388 32170 32362 E Cortex.Installer: 	at android.app.ActivityThread$AndroidOs.open(Unknown Source:15)
+12-04 21:49:11.388 32170 32362 E Cortex.Installer: 	at libcore.io.IoBridge.open(IoBridge.java:560)
+12-04 21:49:11.388 32170 32362 E Cortex.Installer: 	... 8 more
+12-04 21:49:11.389 32170 32362 I Cortex.Test: import com.cortex.guest ok=false err=FileNotFoundException: /data/user/0/com.cortex/files/virtual/apps/com.cortex.guest/base.apk: open failed: EACCES (Permission denied)
+12-04 21:49:14.529 32170 32170 I Cortex.Test: op from uid 10367
+12-04 21:49:14.702 32450 32450 I CortexNative: native init: sdk=36
+12-04 21:49:14.704 32450 32450 I Cortex.Packages: loaded 1 app(s)
+12-04 21:49:14.704 32450 32450 I Cortex.ClientBootstrap: process com.cortex:p0 waiting for attach
+12-04 21:49:14.704 32450 32450 I Cortex.Engine: installed: process=com.cortex:p0 role=CLIENT
+12-04 21:49:14.733 32450 32486 I CortexNative: native init: sdk=36
+12-04 21:49:14.735 32450 32486 D CortexNative: io rule add: /sdcard/Android/data/com.cortex.guest -> /data/user/0/com.cortex/virtual/717448744/external (uid=-1, flags=1)
+12-04 21:49:14.736 32450 32486 D CortexNative: io rule add: /data/data/com.cortex.guest -> /data/user/0/com.cortex/files/virtual/data/com.cortex.guest (uid=-1, flags=1)
+12-04 21:49:14.736 32450 32486 D CortexNative: io rule add: /data/user/0/com.cortex.guest -> /data/user/0/com.cortex/files/virtual/data/com.cortex.guest (uid=-1, flags=1)
+12-04 21:49:14.738 32450 32486 W Cortex.Instr: cannot inherit mThread
+12-04 21:49:14.738 32450 32486 W Cortex.Instr: java.lang.NoSuchFieldException: No field mThread in class Landroid/app/Instrumentation; (declaration of 'android.app.Instrumentation' appears in /system/framework/framework.jar)
+12-04 21:49:14.738 32450 32486 W Cortex.Instr: 	at java.lang.Class.getDeclaredField(Native Method)
+12-04 21:49:14.738 32450 32486 W Cortex.Instr: 	at com.cortex.engine.core.activity.EngineInstrumentation.copy(EngineInstrumentation.kt:62)
+12-04 21:49:14.738 32450 32486 W Cortex.Instr: 	at com.cortex.engine.core.activity.EngineInstrumentation.inheritFrom(EngineInstrumentation.kt:55)
+12-04 21:49:14.738 32450 32486 W Cortex.Instr: 	at com.cortex.engine.core.activity.ActivityThreadPatcher.install(ActivityThreadPatcher.kt:49)
+12-04 21:49:14.738 32450 32486 W Cortex.Instr: 	at com.cortex.engine.core.ClientBootstrap.attach(ClientBootstrap.kt:45)
+12-04 21:49:14.738 32450 32486 W Cortex.Instr: 	at com.cortex.engine.core.Engine.onClientAttached$core_release(Engine.kt:119)
+12-04 21:49:14.738 32450 32486 W Cortex.Instr: 	at com.cortex.engine.core.ProxyBridge.handleAttach(ProxyBridge.kt:94)
+12-04 21:49:14.738 32450 32486 W Cortex.Instr: 	at com.cortex.engine.core.ProxyBridge.onProviderCall(ProxyBridge.kt:72)
+12-04 21:49:14.738 32450 32486 W Cortex.Instr: 	at com.cortex.engine.stub.ProxyContentProvider.call(ProxyContentProvider.kt:25)
+12-04 21:49:14.738 32450 32486 W Cortex.Instr: 	at android.content.ContentProvider.call(Unknown Source:0)
+12-04 21:49:14.738 32450 32486 W Cortex.Instr: 	at android.content.ContentProvider$Transport.call(Unknown Source:24)
+12-04 21:49:14.738 32450 32486 W Cortex.Instr: 	at android.content.ContentProviderNative.onTransact(Unknown Source:412)
+12-04 21:49:14.738 32450 32486 W Cortex.Instr: 	at android.os.Binder.execTransactInternal(Unknown Source:94)
+12-04 21:49:14.738 32450 32486 W Cortex.Instr: 	at android.os.Binder.execTransact(Unknown Source:36)
+12-04 21:49:14.739 32450 32486 W Cortex.Instr: cannot inherit mInstrContext
+12-04 21:49:14.739 32450 32486 W Cortex.Instr: java.lang.NoSuchFieldException: No field mInstrContext in class Landroid/app/Instrumentation; (declaration of 'android.app.Instrumentation' appears in /system/framework/framework.jar)
+12-04 21:49:14.739 32450 32486 W Cortex.Instr: 	at java.lang.Class.getDeclaredField(Native Method)
+12-04 21:49:14.739 32450 32486 W Cortex.Instr: 	at com.cortex.engine.core.activity.EngineInstrumentation.copy(EngineInstrumentation.kt:62)
+12-04 21:49:14.739 32450 32486 W Cortex.Instr: 	at com.cortex.engine.core.activity.EngineInstrumentation.inheritFrom(EngineInstrumentation.kt:56)
+12-04 21:49:14.739 32450 32486 W Cortex.Instr: 	at com.cortex.engine.core.activity.ActivityThreadPatcher.install(ActivityThreadPatcher.kt:49)
+12-04 21:49:14.739 32450 32486 W Cortex.Instr: 	at com.cortex.engine.core.ClientBootstrap.attach(ClientBootstrap.kt:45)
+12-04 21:49:14.739 32450 32486 W Cortex.Instr: 	at com.cortex.engine.core.Engine.onClientAttached$core_release(Engine.kt:119)
+12-04 21:49:14.739 32450 32486 W Cortex.Instr: 	at com.cortex.engine.core.ProxyBridge.handleAttach(ProxyBridge.kt:94)
+12-04 21:49:14.739 32450 32486 W Cortex.Instr: 	at com.cortex.engine.core.ProxyBridge.onProviderCall(ProxyBridge.kt:72)
+12-04 21:49:14.739 32450 32486 W Cortex.Instr: 	at com.cortex.engine.stub.ProxyContentProvider.call(ProxyContentProvider.kt:25)
+12-04 21:49:14.739 32450 32486 W Cortex.Instr: 	at android.content.ContentProvider.call(Unknown Source:0)
+12-04 21:49:14.739 32450 32486 W Cortex.Instr: 	at android.content.ContentProvider$Transport.call(Unknown Source:24)
+12-04 21:49:14.739 32450 32486 W Cortex.Instr: 	at android.content.ContentProviderNative.onTransact(Unknown Source:412)
+12-04 21:49:14.739 32450 32486 W Cortex.Instr: 	at android.os.Binder.execTransactInternal(Unknown Source:94)
+12-04 21:49:14.739 32450 32486 W Cortex.Instr: 	at android.os.Binder.execTransact(Unknown Source:36)
+12-04 21:49:14.740 32450 32486 W Cortex.Instr: cannot inherit mAppContext
+12-04 21:49:14.740 32450 32486 W Cortex.Instr: java.lang.NoSuchFieldException: No field mAppContext in class Landroid/app/Instrumentation; (declaration of 'android.app.Instrumentation' appears in /system/framework/framework.jar)
+12-04 21:49:14.740 32450 32486 W Cortex.Instr: 	at java.lang.Class.getDeclaredField(Native Method)
+12-04 21:49:14.740 32450 32486 W Cortex.Instr: 	at com.cortex.engine.core.activity.EngineInstrumentation.copy(EngineInstrumentation.kt:62)
+12-04 21:49:14.740 32450 32486 W Cortex.Instr: 	at com.cortex.engine.core.activity.EngineInstrumentation.inheritFrom(EngineInstrumentation.kt:57)
+12-04 21:49:14.740 32450 32486 W Cortex.Instr: 	at com.cortex.engine.core.activity.ActivityThreadPatcher.install(ActivityThreadPatcher.kt:49)
+12-04 21:49:14.740 32450 32486 W Cortex.Instr: 	at com.cortex.engine.core.ClientBootstrap.attach(ClientBootstrap.kt:45)
+12-04 21:49:14.740 32450 32486 W Cortex.Instr: 	at com.cortex.engine.core.Engine.onClientAttached$core_release(Engine.kt:119)
+12-04 21:49:14.740 32450 32486 W Cortex.Instr: 	at com.cortex.engine.core.ProxyBridge.handleAttach(ProxyBridge.kt:94)
+12-04 21:49:14.740 32450 32486 W Cortex.Instr: 	at com.cortex.engine.core.ProxyBridge.onProviderCall(ProxyBridge.kt:72)
+12-04 21:49:14.740 32450 32486 W Cortex.Instr: 	at com.cortex.engine.stub.ProxyContentProvider.call(ProxyContentProvider.kt:25)
+12-04 21:49:14.740 32450 32486 W Cortex.Instr: 	at android.content.ContentProvider.call(Unknown Source:0)
+12-04 21:49:14.740 32450 32486 W Cortex.Instr: 	at android.content.ContentProvider$Transport.call(Unknown Source:24)
+12-04 21:49:14.740 32450 32486 W Cortex.Instr: 	at android.content.ContentProviderNative.onTransact(Unknown Source:412)
+12-04 21:49:14.740 32450 32486 W Cortex.Instr: 	at android.os.Binder.execTransactInternal(Unknown Source:94)
+12-04 21:49:14.740 32450 32486 W Cortex.Instr: 	at android.os.Binder.execTransact(Unknown Source:36)
+12-04 21:49:14.740 32450 32486 I Cortex.AT: instrumentation replaced (android.app.Instrumentation -> engine)
+12-04 21:49:14.740 32450 32486 I Cortex.ClientBootstrap: attached: ClientConfig(pkg=com.cortex.guest, process=:p0, slot=0, user=0) (instrumentation=true)
+12-04 21:49:14.740 32450 32486 I Cortex.ProxyBridge: attached com.cortex.guest to slot 0
+12-04 21:49:14.742 32170 32448 I Cortex.Launcher: attach slot 0 -> code=0
+12-04 21:49:14.773 32170 32448 I Cortex.Test: launch ok=true slot=0 err=null
+12-04 21:49:14.905 32450 32450 I Cortex.ClassLoader: loader: apk=/data/user/0/com.cortex/files/virtual/apps/com.cortex.guest/base.apk odex=/data/user/0/com.cortex/files/virtual/data/com.cortex.guest/code_cache
+12-04 21:49:14.915 32450 32450 I Cortex.Instr: guest activity instantiated: com.cortex.guest.GuestActivity -> com.cortex.guest.GuestActivity
+12-04 21:49:14.938 32450 32450 D Cortex.Instr: create com.cortex.guest.GuestActivity
+12-04 21:49:22.353 20796   303 D NativeOffloadServer: recv pid=301 name='android-shizuku-cli' argc=7 argv=[android-shizuku-cli, exec, --timeout-ms, 30000, sh, -c, logcat -d -v threadtime | grep -E 'Cortex\.|CortexNative' | tail -80] cwd=/var/minis/workspace/cortex/engine-build/docs/logs envc=52
+## crash buffer
+
