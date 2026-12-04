@@ -51,7 +51,7 @@ Everything crossing a process boundary is in `EngineContract`:
 | B1 | stub components + provider bootstrap handshake | done |
 | B2 | ART entry-point hook (guest activity launch) | next |
 | B3 | package/storage repository + guest classloader + launch | **verified on device** — see `docs/evidence/b3-guest-activity.png` |
-| B4 | guest Resources/Context (packageName, theme, asset manager) | next — currently the guest sees host resources |
+| B4 | guest Context + Resources (packageName, filesDir, asset manager) | **verified on device** — `docs/evidence/b4-guest-context.png` |
 | B4b | IO policy wired into `openat`/`faccessat` | partial (rule engine + hook skeleton) |
 | B5 | dynamic slot reclaim | — |
 | B6 | UI polish, VPN routing, daemon hardening | — |
@@ -66,15 +66,23 @@ Native facts worth knowing before B2:
   false when neither patch lands. Anything that fails is logged, never silently
   ignored.
 
-## Device-verified behaviour (B3)
+## Device-verified behaviour (B3 + B4)
 
-Screenshot in `docs/evidence/b3-guest-activity.png` shows slot 0 running
-`com.cortex.guest.GuestActivity` with a `DexClassLoader` over
-`/data/user/0/com.cortex/files/virtual/apps/com.cortex.guest/base.apk`, task 758.
+Slot 0 runs `com.cortex.guest.GuestActivity` through a `DexClassLoader` over
+`/data/user/0/com.cortex/files/virtual/apps/com.cortex.guest/base.apk`
+(`docs/evidence/b3-guest-activity.png`).
 
-Known limitation at this stage: the guest activity sees the **host** package name and
-resources (`getPackageName()` → `com.cortex`), because `LoadedApk`/`ContextImpl`
-are not virtualised yet. That is B4.
+B4 swaps the activity's base context — `ContextWrapper.mBase` directly, because the
+framework already called `attachBaseContext` and rejects a second call. The guest now
+reports:
+
+```
+package: com.cortex.guest
+filesDir: /data/user/0/com.cortex/files/virtual/data/com.cortex.guest/files
+```
+
+(`docs/evidence/b4-guest-context.png`, log in `docs/logs/2026-12-04-b4-device.log`).
+Still host-owned: `getApplicationContext()` and the package manager.
 
 ## Build
 

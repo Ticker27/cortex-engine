@@ -49,13 +49,15 @@ object AppInstaller {
             if (!staged.setReadOnly()) {
                 EngineLog.w(TAG, "could not freeze ${staged.absolutePath}")
             }
+            val bytes = staged.length()
             if (!staged.renameTo(target)) {
                 target.delete()
-                if (!staged.renameTo(target)) {
+                val bytes = staged.length()
+            if (!staged.renameTo(target)) {
                     return Result.failure("cannot replace ${target.absolutePath}")
                 }
             }
-            EngineLog.i(TAG, "staged ${staged.length()} bytes -> ${target.absolutePath}")
+            EngineLog.i(TAG, "staged $bytes bytes -> ${target.absolutePath}")
 
             val app = InstalledApp(
                 packageName = packageName,
