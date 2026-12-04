@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace = "com.snake.engine.native"
+    namespace = "com.snake.engine.nativelib"
     compileSdk = 35
     ndkVersion = "27.0.12077973"
 
