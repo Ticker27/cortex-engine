@@ -104,13 +104,18 @@ jobs:
         run: gradle wrapper --gradle-version "${GRADLE_VERSION}"
 
       - name: Build APK
-        working-directory: host
-        run: flutter build apk --debug --no-pub
+        working-directory: host/android
+        run: ./gradlew :app:assembleDebug --stacktrace --no-daemon
+
+      - name: Locate apk
+        run: find host -name "*.apk" -path "*outputs*" -print
 
       - uses: actions/upload-artifact@v4
         with:
           name: snake-host-apk
-          path: host/build/app/outputs/flutter-apk/*.apk
+          path: |
+            host/build/app/outputs/flutter-apk/*.apk
+            host/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
 
