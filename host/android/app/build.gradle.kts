@@ -18,8 +18,15 @@ android {
     }
 
     buildTypes {
+        debug {
+            // AGP rejects shrinkResources without code shrinking; keep both off
+            // until there are keep rules that survive R8 for the engine stubs.
+            isMinifyEnabled = false
+            isShrinkResources = false
+        }
         release {
             isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
