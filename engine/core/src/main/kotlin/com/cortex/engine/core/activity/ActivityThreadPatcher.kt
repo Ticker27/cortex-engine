@@ -1,7 +1,7 @@
 package com.cortex.engine.core.activity
 
 import android.app.Instrumentation
-import android.util.Log
+import com.cortex.engine.core.EngineLog
 import java.lang.reflect.Field
 
 /**
@@ -50,7 +50,7 @@ object ActivityThreadPatcher {
                 field.set(thread, proxy)
                 original = current
                 installed = true
-                Log.i(TAG, "instrumentation replaced (${current.javaClass.name} -> engine)")
+                EngineLog.i(TAG, "instrumentation replaced (${current.javaClass.name} -> engine)")
                 return true
             } catch (t: Throwable) {
                 return logFailure("patch failed: ${t.javaClass.simpleName}: ${t.message}")
@@ -69,7 +69,7 @@ object ActivityThreadPatcher {
             installed = false
             true
         } catch (t: Throwable) {
-            Log.w(TAG, "restore failed", t)
+            EngineLog.w(TAG, "restore failed", t)
             false
         }
     }
@@ -84,7 +84,7 @@ object ActivityThreadPatcher {
     }
 
     private fun logFailure(reason: String): Boolean {
-        Log.e(TAG, "cannot install instrumentation: $reason")
+        EngineLog.e(TAG, "cannot install instrumentation: $reason")
         return false
     }
 

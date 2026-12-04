@@ -104,6 +104,11 @@ class EngineClient {
     return result ?? path;
   }
 
+  Future<List<String>> logs() async {
+    final result = await _channel.invokeMethod<List<Object?>>('logs');
+    return (result ?? const []).map((e) => '$e').toList();
+  }
+
   Future<Map<Object?, Object?>> importApp(String package) async {
     final result = await _channel.invokeMethod<Map<Object?, Object?>>(
       'import',
@@ -142,6 +147,7 @@ class _DashboardPageState extends State<DashboardPage> {
   List<InstalledAppView> _apps = const [];
   String? _error;
   String _probe = '/data/data/com.example.guest/files/db.sqlite';
+  List<String> _logs = const [];
   String _importPackage = 'com.cortex.guest';
   bool _busy = false;
 
@@ -155,10 +161,12 @@ class _DashboardPageState extends State<DashboardPage> {
     try {
       final status = await _client.status();
       final apps = await _client.apps();
+      final logs = await _client.logs();
       if (!mounted) return;
       setState(() {
         _status = status;
         _apps = apps;
+        _logs = logs;
         _error = null;
       });
     } on PlatformException catch (e) {
@@ -308,6 +316,21 @@ class _DashboardPageState extends State<DashboardPage> {
           ),
           const SizedBox(height: 8),
           FilledButton(onPressed: _translate, child: const Text('Translate')),
+          const SizedBox(height: 24),
+          Text('Log', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: SelectableText(
+              _logs.isEmpty ? '(no entries yet)' : _logs.join('\n'),
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 11, height: 1.35),
+            ),
+          ),
           const SizedBox(height: 24),
           Text('B2 probe', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),

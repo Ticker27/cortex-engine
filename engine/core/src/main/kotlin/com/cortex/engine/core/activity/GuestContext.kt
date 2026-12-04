@@ -3,129 +3,189 @@ package com.cortex.engine.core.activity
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.view.ContextThemeWrapper
 import android.content.pm.ApplicationInfo
 import android.content.res.AssetManager
 import android.content.res.Resources
-import android.util.Log
+import android.view.ContextThemeWrapper
+import com.cortex.engine.core.Engine
+import com.cortex.engine.core.EngineLog
 import java.io.File
+import java.lang.reflect.Field
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Gives the guest activity its own identity: package name, resources, asset
- * manager, class loader and data directories.
+ * Gives the guest activity its own identity: package name, resources, class
+ * loader and data directories.
  *
- * Until this existed the guest ran on the host's `Context`, so `getPackageName()`
- * returned the host and every `R.` lookup resolved against the host APK. The
- * wrapper is installed in `Instrumentation.callActivityOnCreate`, which is the
- * last point where `mBase` can be replaced before the guest's `onCreate` runs.
+ * Two hard parts, both handled defensively because they differ across releases:
+ *
+ *  1. building a `Resources` for an APK that is not installed — needs an
+ *     `AssetManager.addAssetPath` call on a fresh manager;
+ *  2. replacing `mBase` after `ActivityThread.attach()` — `attachBaseContext`
+ *     is protected, so it goes through reflection, with a field write as the
+ *     fallback.
+ *
+ * Every branch logs, because when this fails the symptom is silent: the guest
+ * simply keeps the host's resources.
  */
 object GuestContext {
 
-    private const val TAG = "Cortex.GuestContext"
+    private const val TAG = "GuestContext"
 
     private val resourceCache = ConcurrentHashMap<String, Resources>()
 
-    /**
-     * @return true when the activity now sees the guest context. Failures are
-     * logged and leave the host context in place — a guest that starts with the
-     * wrong resources is worse than one that refuses to start.
-     */
     fun wrap(activity: Activity, apkPath: String, packageName: String, dataDir: String): Boolean {
-        if (apkPath.isEmpty()) return false
+        if (apkPath.isEmpty()) {
+            EngineLog.w(TAG, "no apk path, keeping host context")
+            return false
+        }
 
-        val resources = resourceCache.getOrPut(apkPath) { buildResources(apkPath) } ?: return false
-        val loader = GuestClassLoadersBridge.loaderFor(apkPath, dataDir)
+        val resources = resourcesFor(apkPath) ?: run {
+            EngineLog.e(TAG, "no resources for $apkPath, keeping host context")
+            return false
+        }
 
-        val base = activity.baseContext
+        val loader = runCatching {
+            com.cortex.engine.core.apps.GuestClassLoaders
+                .loaderFor(null, apkPath, dataDir, "$dataDir/lib")
+        }.onFailure { EngineLog.e(TAG, "guest loader failed", it) }.getOrNull()
+
         val wrapper = GuestContextWrapper(
-            base = base,
-            packageName = packageName,
-            resources = resources,
-            classLoader = loader,
-            dataDir = dataDir,
+            base = activity.baseContext,
+            guestPackage = packageName,
+            guestResources = resources,
+            guestLoader = loader ?: activity.classLoader,
+            guestDataDir = dataDir,
         )
 
-        return try {
-            // attachBaseContext is protected on ContextThemeWrapper; reflection is
-            // the only way to adopt a context after ActivityThread.attach().
-            val attach = ContextThemeWrapper::class.java
+        return attachBase(activity, wrapper, packageName)
+    }
+
+    private fun attachBase(activity: Activity, wrapper: Context, packageName: String): Boolean {
+        // ActivityThread already called attachBaseContext during attach(); calling
+        // it again throws IllegalStateException("Base context already set") on
+        // modern releases. The field it writes is the supported replacement.
+        val swapped = runCatching {
+            val base = fieldInHierarchy(activity.javaClass, "mBase") ?: error("no mBase field")
+            base.isAccessible = true
+            base.set(activity, wrapper)
+
+            // ContextThemeWrapper caches the Theme built from the old base; drop
+            // it so getTheme() rebuilds against the guest's resources.
+            fieldInHierarchy(activity.javaClass, "mTheme")?.apply {
+                isAccessible = true
+                set(activity, null)
+            }
+            fieldInHierarchy(activity.javaClass, "mThemeResource")?.apply {
+                isAccessible = true
+                setInt(activity, 0)
+            }
+            true
+        }.onFailure { EngineLog.e(TAG, "mBase swap failed", it) }.getOrDefault(false)
+
+        if (swapped) {
+            EngineLog.i(TAG, "base swapped: $packageName")
+            return true
+        }
+
+        // Older releases still allow the documented call; try it last.
+        return runCatching {
+            val method = ContextThemeWrapper::class.java
                 .getDeclaredMethod("attachBaseContext", Context::class.java)
                 .apply { isAccessible = true }
-            attach.invoke(activity, wrapper)
-            Log.i(TAG, "guest context attached: $packageName")
+            method.invoke(activity, wrapper)
+            EngineLog.i(TAG, "attached via attachBaseContext: $packageName")
             true
-        } catch (t: Throwable) {
-            Log.e(TAG, "attachBaseContext failed", t)
-            false
-        }
+        }.onFailure { EngineLog.e(TAG, "attachBaseContext fallback failed", it) }.getOrDefault(false)
     }
 
+    private fun fieldInHierarchy(start: Class<*>, name: String): Field? {
+        var type: Class<*>? = start
+        while (type != null && type != Any::class.java) {
+            runCatching { type.getDeclaredField(name) }.getOrNull()?.let { return it }
+            type = type.superclass
+        }
+        return null
+    }
+
+    private fun resourcesFor(apkPath: String): Resources? =
+        resourceCache[apkPath] ?: buildResources(apkPath)?.also { resourceCache[apkPath] = it }
+
+    /**
+     * Three attempts, most isolated first. The host's AssetManager is only
+     * touched when the isolated ones fail, because adding a path there leaks the
+     * guest's resources into the host process.
+     */
     private fun buildResources(apkPath: String): Resources? {
-        val host = com.cortex.engine.core.Engine.context
-        return try {
-            val assetManager = AssetManager::class.java
-                .getDeclaredConstructor()
-                .newInstance()
-            val addAssetPath = AssetManager::class.java
-                .getDeclaredMethod("addAssetPath", String::class.java)
-                .apply { isAccessible = true }
-            val cookie = addAssetPath.invoke(assetManager, apkPath) as? Int ?: 0
-            if (cookie == 0) {
-                Log.e(TAG, "addAssetPath returned 0 for $apkPath")
-                return null
+        val host = Engine.context.resources
+
+        val isolated = runCatching {
+            val am = AssetManager::class.java.getDeclaredConstructor().newInstance()
+            if (addAssetPath(am, apkPath)) {
+                EngineLog.i(TAG, "resources from isolated AssetManager")
+                Resources(am, host.displayMetrics, host.configuration)
+            } else null
+        }.onFailure { EngineLog.w(TAG, "isolated AssetManager failed: ${it.javaClass.simpleName}") }
+            .getOrNull()
+        if (isolated != null) return isolated
+
+        return runCatching {
+            val am = Engine.context.assets
+            if (addAssetPath(am, apkPath)) {
+                EngineLog.w(TAG, "resources from host AssetManager (shared)")
+                Resources(am, host.displayMetrics, host.configuration)
+            } else {
+                EngineLog.e(TAG, "addAssetPath returned 0 for $apkPath")
+                null
             }
-            Resources(assetManager, host.resources.displayMetrics, host.resources.configuration)
-        } catch (t: Throwable) {
-            Log.e(TAG, "cannot build resources for $apkPath", t)
-            null
-        }
+        }.onFailure { EngineLog.e(TAG, "host AssetManager path failed", it) }.getOrNull()
     }
 
-    /** Bridges to the loader cache without making this file depend on its internals. */
-    private object GuestClassLoadersBridge {
-        fun loaderFor(apkPath: String, dataDir: String): ClassLoader =
-            com.cortex.engine.core.apps.GuestClassLoaders.loaderFor(null, apkPath, dataDir, "$dataDir/lib")
-    }
+    private fun addAssetPath(am: AssetManager, apkPath: String): Boolean = runCatching {
+        val method = AssetManager::class.java
+            .getDeclaredMethod("addAssetPath", String::class.java)
+            .apply { isAccessible = true }
+        val cookie = method.invoke(am, apkPath) as? Int ?: 0
+        cookie != 0
+    }.onFailure { EngineLog.w(TAG, "addAssetPath threw: ${it.javaClass.simpleName}") }
+        .getOrDefault(false)
 }
 
 /**
- * The `Context` a guest activity sees.
- *
- * Only the calls a guest actually uses are overridden; everything else stays the
- * framework's implementation, so we are not re-implementing `Context`.
+ * The `Context` a guest activity sees. Only the calls a guest actually uses are
+ * overridden; everything else stays the framework's implementation.
  */
 private class GuestContextWrapper(
     base: Context,
-    private val packageName: String,
-    private val resources: Resources,
-    private val classLoader: ClassLoader,
-    private val dataDir: String,
+    private val guestPackage: String,
+    private val guestResources: Resources,
+    private val guestLoader: ClassLoader,
+    private val guestDataDir: String,
 ) : ContextWrapper(base) {
 
     private val guestAppInfo: ApplicationInfo by lazy {
         ApplicationInfo().apply {
-            packageName = this@GuestContextWrapper.packageName
-            sourceDir = this@GuestContextWrapper.dataDir
-            dataDir = this@GuestContextWrapper.dataDir
+            packageName = guestPackage
+            sourceDir = guestDataDir
+            dataDir = guestDataDir
         }
     }
 
-    override fun getPackageName(): String = packageName
+    override fun getPackageName(): String = guestPackage
 
-    override fun getOpPackageName(): String = packageName
+    override fun getOpPackageName(): String = guestPackage
 
-    override fun getResources(): Resources = resources
+    override fun getResources(): Resources = guestResources
 
-    override fun getAssets(): AssetManager = resources.assets
+    override fun getAssets(): AssetManager = guestResources.assets
 
-    override fun getClassLoader(): ClassLoader = classLoader
+    override fun getClassLoader(): ClassLoader = guestLoader
 
     override fun getApplicationInfo(): ApplicationInfo = guestAppInfo
 
-    override fun getFilesDir(): File = File(dataDir, "files").apply { mkdirs() }
+    override fun getFilesDir(): File = File(guestDataDir, "files").apply { mkdirs() }
 
-    override fun getCacheDir(): File = File(dataDir, "cache").apply { mkdirs() }
+    override fun getCacheDir(): File = File(guestDataDir, "cache").apply { mkdirs() }
 
-    override fun getCodeCacheDir(): File = File(dataDir, "code_cache").apply { mkdirs() }
+    override fun getCodeCacheDir(): File = File(guestDataDir, "code_cache").apply { mkdirs() }
 }

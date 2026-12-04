@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.util.Log
+import com.cortex.engine.core.EngineLog
 import com.cortex.engine.api.EngineContract
 import com.cortex.engine.core.ClientConfig
 import com.cortex.engine.core.Engine
@@ -153,7 +153,7 @@ object GuestLauncher {
             context.startActivity(intent)
             LaunchResult(true)
         } catch (t: Throwable) {
-            Log.e(TAG, "startActivity failed", t)
+            EngineLog.e(TAG, "startActivity failed", t)
             LaunchResult(false, t.message)
         }
     }
@@ -183,10 +183,10 @@ object GuestLauncher {
         return try {
             val reply = context.contentResolver.call(uri, EngineContract.METHOD_ATTACH, null, bundle)
             val code = reply?.getInt(EngineContract.KEY_RESULT_CODE, -1) ?: -1
-            Log.i(TAG, "attach slot $slotId -> code=$code")
+            EngineLog.i(TAG, "attach slot $slotId -> code=$code")
             code == EngineContract.RESULT_OK
         } catch (t: Throwable) {
-            Log.e(TAG, "attach threw", t)
+            EngineLog.e(TAG, "attach threw", t)
             false
         }
     }

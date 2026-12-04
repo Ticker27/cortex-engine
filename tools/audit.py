@@ -329,6 +329,8 @@ def audit_hook_path() -> None:
         problems.append("GuestContext.kt missing; the guest would keep host resources")
     else:
         text = read(guest_context)
+        if '"mBase"' not in text:
+            problems.append("GuestContext must swap mBase; attachBaseContext throws once the framework set it")
         for needle in ("getPackageName", "getResources", "addAssetPath"):
             if needle not in text:
                 problems.append(f"GuestContext does not override {needle}")

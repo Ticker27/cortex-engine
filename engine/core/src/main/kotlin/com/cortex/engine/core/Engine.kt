@@ -73,6 +73,7 @@ object Engine : IEngine {
         processName = resolveProcessName(app)
         role = roleOf(processName)
 
+        EngineLog.install(app)
         Native.init(Build.VERSION.SDK_INT)
 
         // Every process needs the index: the UI lists apps, the engine resolves
@@ -86,7 +87,7 @@ object Engine : IEngine {
         }
 
         installed = true
-        Log.i(TAG, "installed: process=$processName role=$role")
+        EngineLog.i(TAG, "installed: process=$processName role=$role")
     }
 
     override fun registry(): IServiceRegistry = registry

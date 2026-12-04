@@ -32,6 +32,7 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "status" -> background(result) { statusPayload() }
+                    "logs" -> background(result) { com.cortex.engine.core.EngineLog.snapshot(120) }
                     "apps" -> background(result) { appsPayload() }
 
                     "translate" -> {

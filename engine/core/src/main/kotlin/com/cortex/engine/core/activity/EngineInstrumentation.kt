@@ -4,7 +4,7 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
 import android.os.Bundle
-import android.util.Log
+import com.cortex.engine.core.EngineLog
 import com.cortex.engine.core.Engine
 import java.lang.reflect.Field
 
@@ -28,7 +28,7 @@ class EngineInstrumentation : Instrumentation() {
             // need for the probe case.
             val loader = GuestActivityFactory.loaderFor(intent, Engine.context.classLoader)
             val activity = GuestActivityFactory.create(guest, loader)
-            Log.i(tag, "guest activity instantiated: $guest -> ${activity.javaClass.name}")
+            EngineLog.i(tag, "guest activity instantiated: $guest -> ${activity.javaClass.name}")
             return activity
         }
 
@@ -38,7 +38,7 @@ class EngineInstrumentation : Instrumentation() {
     }
 
     override fun callActivityOnCreate(activity: Activity, icicle: Bundle?) {
-        Log.d(tag, "create ${activity.javaClass.name}")
+        EngineLog.d(tag, "create ${activity.javaClass.name}")
 
         // Last point before the guest's onCreate where mBase can be replaced.
         val intent = activity.intent
@@ -72,7 +72,7 @@ class EngineInstrumentation : Instrumentation() {
             f.isAccessible = true
             f.set(this, f.get(base))
         } catch (t: Throwable) {
-            Log.w(tag, "cannot inherit $field", t)
+            EngineLog.w(tag, "cannot inherit $field", t)
         }
     }
 }

@@ -1,6 +1,6 @@
 package com.cortex.engine.core
 
-import android.util.Log
+import com.cortex.engine.core.EngineLog
 import com.cortex.engine.api.EngineContract
 import com.cortex.engine.core.activity.ActivityThreadPatcher
 
@@ -22,16 +22,16 @@ object ClientBootstrap {
 
     /** Called from `Application.attachBaseContext` in a CLIENT process. */
     fun awaitAttach() {
-        Log.i(TAG, "process ${Engine.processName} waiting for attach")
+        EngineLog.i(TAG, "process ${Engine.processName} waiting for attach")
     }
 
     fun attach(config: ClientConfig) {
         if (!config.isValid()) {
-            Log.e(TAG, "attach rejected: contract mismatch ($config)")
+            EngineLog.e(TAG, "attach rejected: contract mismatch ($config)")
             return
         }
         if (attached) {
-            Log.w(TAG, "attach ignored: already attached to ${Engine.clientConfig?.packageName}")
+            EngineLog.w(TAG, "attach ignored: already attached to ${Engine.clientConfig?.packageName}")
             return
         }
 
@@ -43,10 +43,10 @@ object ClientBootstrap {
 
         // B2: own the Instrumentation before the first activity is launched.
         val hooked = ActivityThreadPatcher.install()
-        Log.i(TAG, "attached: $config (instrumentation=$hooked)")
+        EngineLog.i(TAG, "attached: $config (instrumentation=$hooked)")
 
         if (!hooked) {
-            Log.e(TAG, "guest activity launch will not work in this process")
+            EngineLog.e(TAG, "guest activity launch will not work in this process")
         }
     }
 
