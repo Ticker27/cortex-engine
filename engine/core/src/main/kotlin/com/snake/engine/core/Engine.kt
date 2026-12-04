@@ -75,11 +75,12 @@ object Engine : IEngine {
 
         Native.init(Build.VERSION.SDK_INT)
 
+        // Every process needs the index: the UI lists apps, the engine resolves
+        // them, and a slot process must not re-read it from disk mid-launch.
+        PackageRepository.load(app)
+
         when (role) {
-            EngineRole.SERVER -> {
-                PackageRepository.load(app)
-                EngineServer.start(app)
-            }
+            EngineRole.SERVER -> EngineServer.start(app)
             EngineRole.CLIENT -> ClientBootstrap.awaitAttach()
             EngineRole.MAIN -> Unit
         }
