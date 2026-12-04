@@ -74,6 +74,8 @@ object GuestIntent {
 
     fun apkPath(intent: Intent?): String? = intent?.getStringExtra(EXTRA_GUEST_APK)
 
+    fun guestPackage(intent: Intent?): String? = intent?.getStringExtra(EXTRA_GUEST_PACKAGE)
+
     fun dataDir(intent: Intent?): String? = intent?.getStringExtra(EXTRA_GUEST_DATA)
 
     fun libDir(intent: Intent?): String? = intent?.getStringExtra(EXTRA_GUEST_LIB)

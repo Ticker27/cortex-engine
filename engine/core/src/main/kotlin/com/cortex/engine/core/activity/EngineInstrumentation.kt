@@ -39,6 +39,15 @@ class EngineInstrumentation : Instrumentation() {
 
     override fun callActivityOnCreate(activity: Activity, icicle: Bundle?) {
         Log.d(tag, "create ${activity.javaClass.name}")
+
+        // Last point before the guest's onCreate where mBase can be replaced.
+        val intent = activity.intent
+        val apk = GuestIntent.apkPath(intent)
+        if (apk != null) {
+            val pkg = GuestIntent.guestPackage(intent) ?: activity.packageName
+            GuestContext.wrap(activity, apk, pkg, GuestIntent.dataDir(intent).orEmpty())
+        }
+
         super.callActivityOnCreate(activity, icicle)
     }
 

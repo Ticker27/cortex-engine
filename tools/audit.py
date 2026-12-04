@@ -321,6 +321,17 @@ def audit_hook_path() -> None:
     instrumentation = read(os.path.join(core, "activity/EngineInstrumentation.kt"))
     if "override fun newActivity" not in instrumentation:
         problems.append("EngineInstrumentation must override newActivity")
+    if "GuestContext.wrap" not in instrumentation:
+        problems.append("callActivityOnCreate must install the guest Context before onCreate")
+
+    guest_context = os.path.join(core, "activity/GuestContext.kt")
+    if not os.path.exists(guest_context):
+        problems.append("GuestContext.kt missing; the guest would keep host resources")
+    else:
+        text = read(guest_context)
+        for needle in ("getPackageName", "getResources", "addAssetPath"):
+            if needle not in text:
+                problems.append(f"GuestContext does not override {needle}")
 
 
 def audit_abi() -> None:

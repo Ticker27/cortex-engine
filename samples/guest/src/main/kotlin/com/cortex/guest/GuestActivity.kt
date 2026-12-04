@@ -28,6 +28,7 @@ class GuestActivity : Activity() {
             "Cortex guest app",
             "",
             "package: $packageName",
+            "filesDir: ${filesDir.absolutePath}",
             "pid: ${Process.myPid()}",
             "class loader: ${javaClass.classLoader}",
             "task: $taskId",
