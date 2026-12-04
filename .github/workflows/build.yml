@@ -116,9 +116,7 @@ jobs:
 
       - name: Build release APK (AOT libapp.so)
         working-directory: host/android
-        run: ./gradlew :app:assembleRelease --stacktrace --no-daemon \
-          -Ptarget-platform=android-arm64,android-x64 \
-          -PsnakeAbis=arm64-v8a,x86_64
+        run: ./gradlew :app:assembleRelease --stacktrace --no-daemon -Ptarget-platform=android-arm64,android-x64 -PsnakeAbis=arm64-v8a,x86_64
 
       - name: Verify apk
         run: |
