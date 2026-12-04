@@ -42,6 +42,22 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // Debug builds ship Flutter's Vulkan validation layer (~13 MB) which this
+    // test phase never exercises. Drop it instead of carrying dead weight.
+    packaging {
+        jniLibs {
+            excludes += "**/libVkLayer_khronos_validation.so"
+        }
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
     kotlin {
         compilerOptions {
             jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
