@@ -1,0 +1,74 @@
+package com.snake.host
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Binder
+import android.util.Log
+import com.snake.engine.core.activity.GuestLauncher
+import com.snake.engine.core.apps.AppInstaller
+import com.snake.engine.core.apps.PackageRepository
+
+/**
+ * CLI test hook.
+ *
+ * Flutter draws into a single surface, so `uiautomator dump` cannot see the
+ * buttons and there is no way to drive the B3 path from a shell. This receiver
+ * does what the buttons do, and only for root/shell — a normal app cannot reach
+ * a non-exported component, and the uid check closes the shell route too.
+ *
+ * adb shell am broadcast -n com.snake.host/.TestReceiver -a com.snake.host.TEST \
+ *     --es op install_bundled
+ */
+class TestReceiver : BroadcastReceiver() {
+
+    private val tag = "Snake.Test"
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val uid = Binder.getCallingUid()
+        if (uid != 0 && uid != 2000) {
+            Log.w(tag, "ignored from uid $uid")
+            return
+        }
+
+        val op = intent.getStringExtra("op") ?: return
+        val pending = goAsync()
+        Thread {
+            try {
+                when (op) {
+                    "status" -> Log.i(tag, "status: ${statusLine(context)}")
+                    "install_bundled" -> {
+                        val res = AppInstaller.installBundled(context)
+                        Log.i(tag, "install_bundled ok=${res.ok} pkg=${res.app?.packageName} err=${res.error}")
+                    }
+                    "launch" -> {
+                        val pkg = intent.getStringExtra("package")
+                        val slot = intent.getIntExtra("slot", 0)
+                        val app = pkg?.let { PackageRepository.find(it) }
+                        if (app == null) {
+                            Log.e(tag, "launch: $pkg is not installed")
+                        } else {
+                            val res = GuestLauncher.launch(context, slot, app)
+                            Log.i(tag, "launch ok=${res.started} slot=$slot err=${res.reason}")
+                        }
+                    }
+                    "probe" -> {
+                        val slot = intent.getIntExtra("slot", 0)
+                        val res = GuestLauncher.launchProbe(context, slot)
+                        Log.i(tag, "probe ok=${res.started} slot=$slot err=${res.reason}")
+                    }
+                    else -> Log.w(tag, "unknown op $op")
+                }
+            } catch (t: Throwable) {
+                Log.e(tag, "op $op failed", t)
+            } finally {
+                pending.finish()
+            }
+        }.start()
+    }
+
+    private fun statusLine(context: Context): String {
+        val apps = PackageRepository.all().joinToString(",") { it.packageName }
+        return "installed=[$apps]"
+    }
+}

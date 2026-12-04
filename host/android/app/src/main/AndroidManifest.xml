@@ -27,6 +27,11 @@
             </intent-filter>
         </activity>
 
+        <!-- CLI hook for device tests: root/shell only, checked in code. -->
+        <receiver
+            android:name=".TestReceiver"
+            android:exported="false" />
+
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

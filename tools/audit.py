@@ -393,6 +393,21 @@ def audit_b3() -> None:
             problems.append(f"{settings_file} does not include :samples:guest")
 
 
+def audit_test_hook() -> None:
+    receiver = os.path.join(ROOT, "host/android/app/src/main/kotlin/com/snake/host/TestReceiver.kt")
+    manifest = read(os.path.join(ROOT, "host/android/app/src/main/AndroidManifest.xml"))
+    if not os.path.exists(receiver):
+        problems.append("TestReceiver.kt missing; the device test path has no CLI entry")
+        return
+    text = read(receiver)
+    if "getCallingUid" not in text:
+        problems.append("TestReceiver must verify the caller uid")
+    if ".TestReceiver" not in manifest:
+        problems.append("TestReceiver is not declared in the host manifest")
+    if 'android:name=".TestReceiver"' in manifest and 'android:exported="false"' not in manifest.split('.TestReceiver')[1][:200]:
+        problems.append("TestReceiver must not be exported")
+
+
 def audit_flutter_channel() -> None:
     dart = read(os.path.join(ROOT, "host/lib/main.dart"))
     activity = read(
@@ -444,6 +459,7 @@ def main() -> int:
     audit_hook_path()
     audit_abi()
     audit_b3()
+    audit_test_hook()
     audit_flutter_channel()
     audit_wire_contract()
 
