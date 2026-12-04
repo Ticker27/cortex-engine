@@ -9,9 +9,13 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Guest class loaders, one per installed app.
  *
- * The parent is the boot loader, not the host's: a guest must not see host
- * classes it never shipped, or `ClassNotFoundException` turns into a silent
- * version conflict instead of an honest failure.
+ * Two platform rules shape this class:
+ *
+ *  - ART refuses a dex file that is writable (API 34+: "Writable dex file … is
+ *    not allowed"), so the APK is frozen before the loader is created.
+ *  - The parent is the boot loader, not the host's: a guest must not see host
+ *    classes it never shipped, or a version conflict turns into a silent
+ *    `ClassNotFoundException` two screens later.
  */
 object GuestClassLoaders {
 
@@ -19,8 +23,8 @@ object GuestClassLoaders {
 
     private val loaders = ConcurrentHashMap<String, DexClassLoader>()
 
-    fun loaderFor(@Suppress("UNUSED_PARAMETER") context: Context?, app: InstalledApp): DexClassLoader =
-        loaderFor(null, app.apkPath, app.dataDir, app.libDir)
+    fun loaderFor(context: Context?, app: InstalledApp): DexClassLoader =
+        loaderFor(context, app.apkPath, app.dataDir, app.libDir)
 
     fun loaderFor(
         @Suppress("UNUSED_PARAMETER") context: Context?,
@@ -29,15 +33,23 @@ object GuestClassLoaders {
         libDir: String,
     ): DexClassLoader {
         val key = "$apkPath|$dataDir"
-        return loaders.getOrPut(key) {
-            val odex = File(dataDir, "code_cache").apply { mkdirs() }
-            val lib = File(libDir).apply { mkdirs() }
-            val parent = ClassLoader.getSystemClassLoader().parent
-                ?: ClassLoader.getSystemClassLoader()
+        return loaders.getOrPut(key) { create(apkPath, dataDir, libDir) }
+    }
 
-            Log.i(TAG, "creating loader for $apkPath")
-            DexClassLoader(apkPath, odex.absolutePath, lib.absolutePath, parent)
+    private fun create(apkPath: String, dataDir: String, libDir: String): DexClassLoader {
+        val apk = File(apkPath)
+        check(apk.isFile && apk.canRead()) { "guest apk is missing or unreadable: $apkPath" }
+        if (apk.canWrite()) {
+            Log.i(TAG, "freezing $apkPath before loading")
+            apk.setReadOnly()
         }
+
+        val odex = File(dataDir, "code_cache").apply { mkdirs() }
+        val lib = File(libDir).apply { mkdirs() }
+        val parent = ClassLoader.getSystemClassLoader().parent ?: ClassLoader.getSystemClassLoader()
+
+        Log.i(TAG, "loader: apk=$apkPath odex=$odex")
+        return DexClassLoader(apkPath, odex.absolutePath, lib.absolutePath, parent)
     }
 
     fun evict(packageName: String) {

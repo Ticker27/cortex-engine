@@ -49,11 +49,12 @@ class EngineInstrumentation : Instrumentation() {
      * makes every later call (`execStartActivity`) throw.
      */
     fun inheritFrom(base: Instrumentation) {
+        // Only the fields the framework actually reads on API 28–36. Anything
+        // else (mComponent, mMessageQueue) was removed upstream and only
+        // produced noise in the log.
         copy(base, "mThread")
         copy(base, "mInstrContext")
         copy(base, "mAppContext")
-        copy(base, "mComponent")
-        copy(base, "mMessageQueue")
     }
 
     private fun copy(base: Instrumentation, field: String) {

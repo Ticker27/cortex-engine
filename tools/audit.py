@@ -365,6 +365,12 @@ def audit_b3() -> None:
         problems.append("AppInstaller must import apps from the device, not from assets")
     if "installBundled" in installer:
         problems.append("AppInstaller must not ship a bundled apk (the reference engine reads installed apps)")
+    if "setReadOnly" not in installer:
+        problems.append("AppInstaller must freeze the guest apk; ART rejects a writable dex")
+
+    loaders = read(os.path.join(core, "apps/GuestClassLoaders.kt"))
+    if "setReadOnly" not in loaders:
+        problems.append("GuestClassLoaders must ensure the apk is read-only before loading")
     workflow = read(os.path.join(ROOT, ".github/workflows/build.yml"))
     if "guest-demo.apk" in workflow:
         problems.append("CI still stages an apk into the host assets")

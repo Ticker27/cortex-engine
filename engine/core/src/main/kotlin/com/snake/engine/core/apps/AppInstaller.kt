@@ -53,6 +53,13 @@ object AppInstaller {
                 activities = info.activities?.map { it.name } ?: emptyList(),
             )
 
+            // ART refuses a writable dex on API 34+. A guest APK is immutable
+            // input, so freeze it before the first launch rather than carrying a
+            // second copy around.
+            if (target.canWrite() && !target.setReadOnly()) {
+                Log.w(TAG, "could not mark ${target.absolutePath} read-only")
+            }
+
             PackageRepository.upsert(context, app)
             Log.i(TAG, "installed ${app.packageName}: ${app.activities.size} activities")
             Result(true, app)

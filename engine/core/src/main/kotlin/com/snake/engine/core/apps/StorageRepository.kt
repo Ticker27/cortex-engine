@@ -25,7 +25,13 @@ object StorageRepository {
     fun libDir(context: Context, packageName: String): File =
         File(appDir(context, packageName), "lib")
 
-    /** Creates the tree a guest process expects and returns it. */
+    /**
+     * Creates the tree a guest process expects and returns it.
+     *
+     * `app/` holds only immutable files (the APK and, later, extracted libs);
+     * `data/` is the writable half. Keeping that split is what lets the loader
+     * hand ART a read-only path.
+     */
     fun prepare(context: Context, packageName: String): Directories {
         val app = appDir(context, packageName).apply { mkdirs() }
         val data = dataDir(context, packageName)
