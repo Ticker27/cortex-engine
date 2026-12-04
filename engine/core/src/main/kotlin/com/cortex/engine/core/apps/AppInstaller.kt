@@ -3,7 +3,7 @@ package com.cortex.engine.core.apps
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
-import android.util.Log
+import com.cortex.engine.core.EngineLog
 import java.io.File
 
 /**
@@ -38,9 +38,24 @@ object AppInstaller {
         target.parentFile?.mkdirs()
 
         return try {
+            // Stage next to the target, freeze it, then rename into place.
+            // Writing straight to the target fails on re-install because the
+            // previous copy is read-only on purpose (ART rejects a writable dex).
+            val staged = File(target.parentFile, target.name + ".tmp")
+            staged.delete()
             apk.inputStream().use { input ->
-                target.outputStream().use { output -> input.copyTo(output, DEFAULT_BUFFER_SIZE) }
+                staged.outputStream().use { output -> input.copyTo(output, DEFAULT_BUFFER_SIZE) }
             }
+            if (!staged.setReadOnly()) {
+                EngineLog.w(TAG, "could not freeze ${staged.absolutePath}")
+            }
+            if (!staged.renameTo(target)) {
+                target.delete()
+                if (!staged.renameTo(target)) {
+                    return Result.failure("cannot replace ${target.absolutePath}")
+                }
+            }
+            EngineLog.i(TAG, "staged ${staged.length()} bytes -> ${target.absolutePath}")
 
             val app = InstalledApp(
                 packageName = packageName,
@@ -53,18 +68,11 @@ object AppInstaller {
                 activities = info.activities?.map { it.name } ?: emptyList(),
             )
 
-            // ART refuses a writable dex on API 34+. A guest APK is immutable
-            // input, so freeze it before the first launch rather than carrying a
-            // second copy around.
-            if (target.canWrite() && !target.setReadOnly()) {
-                Log.w(TAG, "could not mark ${target.absolutePath} read-only")
-            }
-
             PackageRepository.upsert(context, app)
-            Log.i(TAG, "installed ${app.packageName}: ${app.activities.size} activities")
+            EngineLog.i(TAG, "installed ${app.packageName}: ${app.activities.size} activities")
             Result(true, app)
         } catch (t: Throwable) {
-            Log.e(TAG, "install failed for $packageName", t)
+            EngineLog.e(TAG, "install failed for $packageName", t)
             Result.failure("${t.javaClass.simpleName}: ${t.message}")
         }
     }

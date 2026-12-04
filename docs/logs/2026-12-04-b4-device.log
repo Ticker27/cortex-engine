@@ -1,0 +1,58 @@
+# Cortex engine — device log dump (B4 guest context)
+# captured: 2026-12-04T15:53:11Z
+# device  : 25062RN2DA Android 16 SDK 36
+
+## guest screen (accessibility text)
+18:51
+com.cortex.guest
+/data/data/com.example.guest/files/db.sqlite
+22:52:02.483 I/Cortex.Engine: installed: process=com.cortex role=MAIN
+22:52:10.636 I/Cortex.Launcher: attach slot 0 -> code=0
+
+## installed packages
+package:com.cortex
+package:com.cortex.guest
+package:/data/app/~~ydXAGey2mPLBaVemrLl4gg==/com.cortex.guest-Goh9RjUuBay5hjDzdfHNsw==/base.apk
+## processes
+29842  1351 u0_a372      com.cortex
+29868  1351 u0_a372      com.cortex:engine
+30148  1351 u0_a372      com.cortex:p0
+## virtual storage
+total 2316
+drwx------ 4 u0_a372 u0_a372    3452 2026-12-04 22:52 .
+drwx------ 3 u0_a372 u0_a372    3452 2026-12-04 22:52 ..
+-r-------- 1 u0_a372 u0_a372 2357493 2026-12-04 22:52 base.apk
+drwx------ 2 u0_a372 u0_a372    3452 2026-12-04 22:52 lib
+drwx------ 3 u0_a372 u0_a372    3452 2026-12-04 22:52 oat
+{"apps":[{"package":"com.cortex.guest","label":"Cortex Guest","versionCode":1,"versionName":"1.0","apk":"\/data\/user\/0\/com.cortex\/files\/virtual\/apps\/com.cortex.guest\/base.apk","data":"\/data\/user\/0\/com.cortex\/files\/virtual\/data\/com.cortex.guest","lib":"\/data\/user\/0\/com.cortex\/files\/virtual\/apps\/com.cortex.guest\/lib","activities":["com.cortex.guest.GuestActivity"],"installedAt":1796399526271}]}
+## engine.log (tail)
+	at android.content.ContentProvider.call(Unknown Source:0)
+	at android.content.ContentProvider$Transport.call(Unknown Source:24)
+	at android.content.ContentProviderNative.onTransact(Unknown Source:412)
+	at android.os.Binder.execTransactInternal(Unknown Source:94)
+	at android.os.Binder.execTransact(Unknown Source:36)
+
+22:52:10.627 W/Cortex.Instr: cannot inherit mAppContext
+java.lang.NoSuchFieldException: No field mAppContext in class Landroid/app/Instrumentation; (declaration of 'android.app.Instrumentation' appears in /system/framework/framework.jar)
+	at java.lang.Class.getDeclaredField(Native Method)
+	at com.cortex.engine.core.activity.EngineInstrumentation.copy(EngineInstrumentation.kt:71)
+	at com.cortex.engine.core.activity.EngineInstrumentation.inheritFrom(EngineInstrumentation.kt:66)
+	at com.cortex.engine.core.activity.ActivityThreadPatcher.install(ActivityThreadPatcher.kt:49)
+	at com.cortex.engine.core.ClientBootstrap.attach(ClientBootstrap.kt:45)
+	at com.cortex.engine.core.Engine.onClientAttached$core_release(Engine.kt:120)
+	at com.cortex.engine.core.ProxyBridge.handleAttach(ProxyBridge.kt:94)
+	at com.cortex.engine.core.ProxyBridge.onProviderCall(ProxyBridge.kt:72)
+	at com.cortex.engine.stub.ProxyContentProvider.call(ProxyContentProvider.kt:25)
+	at android.content.ContentProvider.call(Unknown Source:0)
+	at android.content.ContentProvider$Transport.call(Unknown Source:24)
+	at android.content.ContentProviderNative.onTransact(Unknown Source:412)
+	at android.os.Binder.execTransactInternal(Unknown Source:94)
+	at android.os.Binder.execTransact(Unknown Source:36)
+
+22:52:10.632 I/Cortex.AT: instrumentation replaced (android.app.Instrumentation -> engine)
+22:52:10.633 I/Cortex.ClientBootstrap: attached: ClientConfig(pkg=com.cortex.guest, process=:p0, slot=0, user=0) (instrumentation=true)
+22:52:10.636 I/Cortex.Launcher: attach slot 0 -> code=0
+22:52:10.851 I/Cortex.Instr: guest activity instantiated: com.cortex.guest.GuestActivity -> com.cortex.guest.GuestActivity
+22:52:10.892 D/Cortex.Instr: create com.cortex.guest.GuestActivity
+22:52:10.894 I/GuestContext: resources from isolated AssetManager
+22:52:10.897 I/GuestContext: base swapped: com.cortex.guest
