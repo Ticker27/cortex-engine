@@ -5,6 +5,7 @@ import android.app.Instrumentation
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
+import com.snake.engine.core.Engine
 import java.lang.reflect.Field
 
 /**
@@ -21,8 +22,12 @@ class EngineInstrumentation : Instrumentation() {
 
     override fun newActivity(cl: ClassLoader?, className: String?, intent: Intent?): Activity {
         GuestIntent.guestClass(intent)?.let { guest ->
-            val activity = GuestActivityFactory.createFor(context, intent)
-                ?: return super.newActivity(cl, className, intent)
+            // Instrumentation.getContext() is null until the framework fills it,
+            // and on API 36 the backing field is not reachable by name. The
+            // engine already holds the application, which is the loader root we
+            // need for the probe case.
+            val loader = GuestActivityFactory.loaderFor(intent, Engine.context.classLoader)
+            val activity = GuestActivityFactory.create(guest, loader)
             Log.i(tag, "guest activity instantiated: $guest -> ${activity.javaClass.name}")
             return activity
         }

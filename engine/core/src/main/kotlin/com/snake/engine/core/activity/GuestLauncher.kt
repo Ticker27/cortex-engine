@@ -93,18 +93,15 @@ object GuestActivityFactory {
         return type.getDeclaredConstructor().newInstance() as Activity
     }
 
-    fun createFor(context: Context, intent: Intent?): Activity? {
-        val className = GuestIntent.guestClass(intent) ?: return null
-        val apk = GuestIntent.apkPath(intent)
-            ?: return create(className, context.classLoader)
-
-        val loader = GuestClassLoaders.loaderFor(
-            context = context,
+    /** Guest APK loader when the intent carries one, otherwise fall back. */
+    fun loaderFor(intent: Intent?, fallback: ClassLoader): ClassLoader {
+        val apk = GuestIntent.apkPath(intent) ?: return fallback
+        return GuestClassLoaders.loaderFor(
+            context = null,
             apkPath = apk,
             dataDir = GuestIntent.dataDir(intent).orEmpty(),
             libDir = GuestIntent.libDir(intent).orEmpty(),
         )
-        return create(className, loader)
     }
 }
 

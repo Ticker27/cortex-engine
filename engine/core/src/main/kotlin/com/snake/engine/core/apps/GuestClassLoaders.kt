@@ -19,10 +19,15 @@ object GuestClassLoaders {
 
     private val loaders = ConcurrentHashMap<String, DexClassLoader>()
 
-    fun loaderFor(context: Context, app: InstalledApp): DexClassLoader =
-        loaderFor(context, app.apkPath, app.dataDir, app.libDir)
+    fun loaderFor(@Suppress("UNUSED_PARAMETER") context: Context?, app: InstalledApp): DexClassLoader =
+        loaderFor(null, app.apkPath, app.dataDir, app.libDir)
 
-    fun loaderFor(context: Context, apkPath: String, dataDir: String, libDir: String): DexClassLoader {
+    fun loaderFor(
+        @Suppress("UNUSED_PARAMETER") context: Context?,
+        apkPath: String,
+        dataDir: String,
+        libDir: String,
+    ): DexClassLoader {
         val key = "$apkPath|$dataDir"
         return loaders.getOrPut(key) {
             val odex = File(dataDir, "code_cache").apply { mkdirs() }
