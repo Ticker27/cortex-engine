@@ -134,6 +134,12 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Foreground is the only moment a foreground service may be started.
+        runCatching { com.snake.engine.stub.DaemonService.start(this) }
+    }
+
     override fun onDestroy() {
         io.shutdown()
         super.onDestroy()
