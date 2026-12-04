@@ -104,8 +104,11 @@ class EngineClient {
     return result ?? path;
   }
 
-  Future<Map<Object?, Object?>> installBundled() async {
-    final result = await _channel.invokeMethod<Map<Object?, Object?>>('installBundled');
+  Future<Map<Object?, Object?>> importApp(String package) async {
+    final result = await _channel.invokeMethod<Map<Object?, Object?>>(
+      'import',
+      {'package': package},
+    );
     return result ?? const {};
   }
 
@@ -139,6 +142,7 @@ class _DashboardPageState extends State<DashboardPage> {
   List<InstalledAppView> _apps = const [];
   String? _error;
   String _probe = '/data/data/com.example.guest/files/db.sqlite';
+  String _importPackage = 'com.snake.guest';
   bool _busy = false;
 
   @override
@@ -178,11 +182,11 @@ class _DashboardPageState extends State<DashboardPage> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<void> _installBundled() => _guard(() async {
-        final result = await _client.installBundled();
+  Future<void> _import() => _guard(() async {
+        final result = await _client.importApp(_importPackage);
         _toast(result['ok'] == true
-            ? 'installed ${result['package']}'
-            : 'install failed: ${result['error'] ?? 'unknown'}');
+            ? 'imported ${result['package']}'
+            : 'import failed: ${result['error'] ?? 'unknown'}');
         await _refresh();
       });
 
@@ -253,13 +257,25 @@ class _DashboardPageState extends State<DashboardPage> {
             ),
           ],
           const SizedBox(height: 24),
+          Text('Installed apps', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
           Row(
             children: [
-              Text('Installed apps', style: Theme.of(context).textTheme.titleMedium),
-              const Spacer(),
-              TextButton(
-                onPressed: _busy ? null : _installBundled,
-                child: const Text('Install demo'),
+              Expanded(
+                child: TextField(
+                  decoration: const InputDecoration(
+                    border: OutlineInputBorder(),
+                    labelText: 'device package to import',
+                    isDense: true,
+                  ),
+                  onChanged: (value) => _importPackage = value.trim(),
+                  controller: TextEditingController(text: _importPackage),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: _busy ? null : _import,
+                child: const Text('Import'),
               ),
             ],
           ),

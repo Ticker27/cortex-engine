@@ -36,9 +36,14 @@ class TestReceiver : BroadcastReceiver() {
             try {
                 when (op) {
                     "status" -> Log.i(tag, "status: ${statusLine(context)}")
-                    "install_bundled" -> {
-                        val res = AppInstaller.installBundled(context)
-                        Log.i(tag, "install_bundled ok=${res.ok} pkg=${res.app?.packageName} err=${res.error}")
+                    "import" -> {
+                        val pkg = intent.getStringExtra("package")
+                        if (pkg == null) {
+                            Log.e(tag, "import needs --es package")
+                        } else {
+                            val res = AppInstaller.installInstalledPackage(context, pkg)
+                            Log.i(tag, "import $pkg ok=${res.ok} err=${res.error}")
+                        }
                     }
                     "launch" -> {
                         val pkg = intent.getStringExtra("package")

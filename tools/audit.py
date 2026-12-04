@@ -361,10 +361,13 @@ def audit_b3() -> None:
             problems.append(f"B3 component missing: {name}")
 
     installer = read(os.path.join(core, "apps/AppInstaller.kt"))
-    asset = re.search(r'DEFAULT_ASSET\s*=\s*"([^"]+)"', installer)
+    if "installInstalledPackage" not in installer:
+        problems.append("AppInstaller must import apps from the device, not from assets")
+    if "installBundled" in installer:
+        problems.append("AppInstaller must not ship a bundled apk (the reference engine reads installed apps)")
     workflow = read(os.path.join(ROOT, ".github/workflows/build.yml"))
-    if asset and asset.group(1) not in workflow:
-        problems.append(f"CI never stages the bundled asset {asset.group(1)}")
+    if "guest-demo.apk" in workflow:
+        problems.append("CI still stages an apk into the host assets")
     if "assembleRelease" not in workflow:
         problems.append("CI still builds debug; release AOT is expected")
 

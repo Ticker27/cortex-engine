@@ -107,13 +107,6 @@ jobs:
         working-directory: host/android
         run: ./gradlew :samples:guest:assembleDebug --no-daemon
 
-      - name: Stage guest apk into host assets
-        run: |
-          mkdir -p host/android/app/src/main/assets
-          cp samples/guest/build/outputs/apk/debug/guest-debug.apk \
-             host/android/app/src/main/assets/guest-demo.apk
-          ls -la host/android/app/src/main/assets
-
       - name: Build release APK (AOT libapp.so)
         working-directory: host/android
         run: ./gradlew :app:assembleRelease --stacktrace --no-daemon -Ptarget-platform=android-arm64,android-x64 -PsnakeAbis=arm64-v8a,x86_64

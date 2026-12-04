@@ -43,9 +43,16 @@ class MainActivity : FlutterActivity() {
                         }
                     }
 
-                    "installBundled" -> background(result) {
-                        val res = AppInstaller.installBundled(this)
-                        resultPayload(res.ok, res.app?.packageName, res.error)
+                    "import" -> {
+                        val pkg = call.argument<String>("package")
+                        if (pkg == null) {
+                            result.error("BAD_ARGS", "package is required", null)
+                        } else {
+                            background(result) {
+                                val res = AppInstaller.installInstalledPackage(this, pkg)
+                                resultPayload(res.ok, res.app?.packageName, res.error)
+                            }
+                        }
                     }
 
                     "install" -> {

@@ -62,18 +62,19 @@ object AppInstaller {
         }
     }
 
-    /** Installs the APK CI copies into the host assets, used by the B3 probe. */
-    fun installBundled(context: Context, assetName: String = DEFAULT_ASSET): Result {
-        val staged = File(context.cacheDir, assetName)
-        return try {
-            context.assets.open(assetName).use { input ->
-                staged.outputStream().use { output -> input.copyTo(output, DEFAULT_BUFFER_SIZE) }
-            }
-            install(context, staged).also { staged.delete() }
+    /**
+     * Imports an app that is already installed on the device, the same way the
+     * reference engine pulls GMS in: read its source dir, copy it into engine
+     * storage, run it from there. Nothing is shipped inside our APK.
+     */
+    fun installInstalledPackage(context: Context, packageName: String): Result {
+        val appInfo = try {
+            context.packageManager.getApplicationInfo(packageName, 0)
         } catch (t: Throwable) {
-            Log.e(TAG, "bundled install failed", t)
-            Result.failure("asset $assetName: ${t.javaClass.simpleName}: ${t.message}")
+            return Result.failure("$packageName is not installed on the device")
         }
+        val source = appInfo.sourceDir ?: return Result.failure("$packageName has no source dir")
+        return install(context, File(source))
     }
 
     private fun readArchiveInfo(context: Context, apk: File): PackageInfo? =
@@ -92,5 +93,4 @@ object AppInstaller {
             .getOrDefault(info.packageName ?: "guest")
     }
 
-    const val DEFAULT_ASSET = "guest-demo.apk"
 }
