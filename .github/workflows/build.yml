@@ -103,9 +103,20 @@ jobs:
         working-directory: host/android
         run: gradle wrapper --gradle-version "${GRADLE_VERSION}"
 
-      - name: Build APK
+      - name: Build guest sample
         working-directory: host/android
-        run: ./gradlew :app:assembleDebug --stacktrace --no-daemon -Ptarget-platform=android-arm64
+        run: ./gradlew :samples:guest:assembleDebug --no-daemon
+
+      - name: Stage guest apk into host assets
+        run: |
+          mkdir -p host/android/app/src/main/assets
+          cp samples/guest/build/outputs/apk/debug/guest-debug.apk \
+             host/android/app/src/main/assets/guest-demo.apk
+          ls -la host/android/app/src/main/assets
+
+      - name: Build release APK (AOT libapp.so)
+        working-directory: host/android
+        run: ./gradlew :app:assembleRelease --stacktrace --no-daemon -Ptarget-platform=android-arm64
 
       - name: Locate apk
         run: find host -name "*.apk" -path "*outputs*" -print
@@ -114,8 +125,8 @@ jobs:
         with:
           name: snake-host-apk
           path: |
-            host/build/app/outputs/flutter-apk/*.apk
-            host/android/app/build/outputs/apk/debug/*.apk
+            host/android/app/build/outputs/apk/release/*.apk
+            samples/guest/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
 

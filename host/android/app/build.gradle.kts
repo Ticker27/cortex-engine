@@ -33,6 +33,9 @@ android {
         release {
             isMinifyEnabled = false
             isShrinkResources = false
+            // Test phase: the release build is AOT (libapp.so like the reference
+            // engine) but signed with the debug key so it installs directly.
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

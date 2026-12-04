@@ -112,12 +112,12 @@ def audit_manifest() -> None:
             if cls not in text:
                 problems.append(f"manifest is missing {cls}")
 
-    provider = read(
-        os.path.join(ROOT, "engine/stub/src/main/kotlin/com/snake/engine/stub/ProxyContentProvider.kt")
+    contract = read(
+        os.path.join(ROOT, "engine/api/src/main/kotlin/com/snake/engine/api/EngineContract.kt")
     )
-    prefix_match = re.search(r'authorityPrefix\s*=\s*"([^"]+)"', provider)
+    prefix_match = re.search(r'PROXY_AUTHORITY_PREFIX[^"]*"([^"]+)"', contract)
     if prefix_match is None:
-        problems.append("ProxyContentProvider.authorityPrefix not found")
+        problems.append("EngineContract.PROXY_AUTHORITY_PREFIX not found")
     else:
         prefix = prefix_match.group(1)
         for i in range(declared_slots):
@@ -290,6 +290,49 @@ def audit_abi() -> None:
         problems.append("CI does not pin the flutter target platform to android-arm64")
 
 
+def audit_b3() -> None:
+    core = os.path.join(ROOT, "engine/core/src/main/kotlin/com/snake/engine/core")
+    for name in (
+        "apps/PackageRepository.kt",
+        "apps/AppInstaller.kt",
+        "apps/StorageRepository.kt",
+        "apps/GuestClassLoaders.kt",
+        "apps/InstalledApp.kt",
+    ):
+        if not os.path.exists(os.path.join(core, name)):
+            problems.append(f"B3 component missing: {name}")
+
+    installer = read(os.path.join(core, "apps/AppInstaller.kt"))
+    asset = re.search(r'DEFAULT_ASSET\s*=\s*"([^"]+)"', installer)
+    workflow = read(os.path.join(ROOT, ".github/workflows/build.yml"))
+    if asset and asset.group(1) not in workflow:
+        problems.append(f"CI never stages the bundled asset {asset.group(1)}")
+    if "assembleRelease" not in workflow:
+        problems.append("CI still builds debug; release AOT is expected")
+
+    app_gradle = read(os.path.join(ROOT, "host/android/app/build.gradle.kts"))
+    if "signingConfigs.getByName(\"debug\")" not in app_gradle:
+        problems.append("release build has no signing config, the APK will not install")
+
+    engine_kt = read(os.path.join(core, "Engine.kt"))
+    if "PackageRepository.load" not in engine_kt:
+        problems.append("server role never loads the package index")
+
+    launcher = read(os.path.join(core, "activity/GuestLauncher.kt"))
+    for extra in (
+        "EXTRA_GUEST_CLASS",
+        "EXTRA_GUEST_APK",
+        "EXTRA_GUEST_DATA",
+        "EXTRA_GUEST_LIB",
+    ):
+        if extra not in launcher:
+            problems.append(f"GuestLauncher never sets {extra}")
+
+    for settings_file in ("settings.gradle.kts", "host/android/settings.gradle.kts"):
+        if ":samples:guest" not in read(os.path.join(ROOT, settings_file)):
+            problems.append(f"{settings_file} does not include :samples:guest")
+
+
 def audit_flutter_channel() -> None:
     dart = read(os.path.join(ROOT, "host/lib/main.dart"))
     activity = read(
@@ -339,6 +382,7 @@ def main() -> int:
     audit_app()
     audit_hook_path()
     audit_abi()
+    audit_b3()
     audit_flutter_channel()
     audit_wire_contract()
 

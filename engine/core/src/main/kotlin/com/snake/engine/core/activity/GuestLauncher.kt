@@ -3,13 +3,15 @@ package com.snake.engine.core.activity
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
-import android.os.Process
-import android.util.TypedValue
-import android.widget.LinearLayout
-import android.widget.TextView
+import android.util.Log
+import com.snake.engine.api.EngineContract
+import com.snake.engine.core.ClientConfig
 import com.snake.engine.core.Engine
-import com.snake.engine.core.ProxyBridge
+import com.snake.engine.core.EngineBundles
+import com.snake.engine.core.apps.GuestClassLoaders
+import com.snake.engine.core.apps.InstalledApp
 
 /**
  * Stand-in for a guest activity during B2.
@@ -31,23 +33,19 @@ class ProbeGuestActivity : Activity() {
             "slot: ${config?.slotId ?: -1}",
             "uid: ${config?.userId ?: -1}",
             "process: ${Engine.processName}",
-            "pid: ${Process.myPid()}",
+            "pid: ${android.os.Process.myPid()}",
             "instrumentation: ${ActivityThreadPatcher.isInstalled()}",
             "io rules: ${Engine.io.size()}",
             "target: ${intent?.getStringExtra(GuestIntent.EXTRA_GUEST_CLASS) ?: "-"}",
         )
 
-        val padding = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP, 24f, resources.displayMetrics
-        ).toInt()
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val padding = (24 * resources.displayMetrics.density).toInt()
+        val root = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
             setPadding(padding, padding, padding, padding)
         }
-
         lines.forEachIndexed { index, line ->
-            root.addView(TextView(this).apply {
+            root.addView(android.widget.TextView(this).apply {
                 text = line
                 textSize = if (index == 0) 20f else 14f
                 if (index == 0) setTypeface(null, android.graphics.Typeface.BOLD)
@@ -63,43 +61,161 @@ class ProbeGuestActivity : Activity() {
     }
 }
 
+/** Convenience: the probe needs no installed app. */
+object GuestIntent {
+
+    const val EXTRA_GUEST_CLASS = EngineContract.EXTRA_GUEST_CLASS
+    const val EXTRA_GUEST_PACKAGE = EngineContract.EXTRA_GUEST_PACKAGE
+    const val EXTRA_GUEST_APK = EngineContract.EXTRA_GUEST_APK
+    const val EXTRA_GUEST_DATA = EngineContract.EXTRA_GUEST_DATA
+    const val EXTRA_GUEST_LIB = EngineContract.EXTRA_GUEST_LIB
+
+    fun guestClass(intent: Intent?): String? = intent?.getStringExtra(EXTRA_GUEST_CLASS)
+
+    fun apkPath(intent: Intent?): String? = intent?.getStringExtra(EXTRA_GUEST_APK)
+
+    fun dataDir(intent: Intent?): String? = intent?.getStringExtra(EXTRA_GUEST_DATA)
+
+    fun libDir(intent: Intent?): String? = intent?.getStringExtra(EXTRA_GUEST_LIB)
+
+    fun with(base: Intent, guestClass: String, guestPackage: String): Intent = base.apply {
+        putExtra(EXTRA_GUEST_CLASS, guestClass)
+        putExtra(EXTRA_GUEST_PACKAGE, guestPackage)
+    }
+}
+
+/** Instantiates activity classes from the right class loader. */
+object GuestActivityFactory {
+
+    fun create(className: String, classLoader: ClassLoader): Activity {
+        val type = Class.forName(className, true, classLoader)
+        require(Activity::class.java.isAssignableFrom(type)) { "$className is not an Activity" }
+        return type.getDeclaredConstructor().newInstance() as Activity
+    }
+
+    fun createFor(context: Context, intent: Intent?): Activity? {
+        val className = GuestIntent.guestClass(intent) ?: return null
+        val apk = GuestIntent.apkPath(intent)
+            ?: return create(className, context.classLoader)
+
+        val loader = GuestClassLoaders.loaderFor(
+            context = context,
+            apkPath = apk,
+            dataDir = GuestIntent.dataDir(intent).orEmpty(),
+            libDir = GuestIntent.libDir(intent).orEmpty(),
+        )
+        return create(className, loader)
+    }
+}
+
 /**
- * Builds the intent that wakes a slot process and hands it a guest activity.
+ * Wakes a slot process and hands it a guest activity.
  *
- * The stub class name is a string on purpose: `:engine:core` must not depend on
- * `:engine:stub`, which already depends on core.
+ * Order matters: the provider call is what spawns the process and delivers the
+ * [ClientConfig]; starting the activity before that would launch the stub into a
+ * process that has not attached yet.
  */
 object GuestLauncher {
 
+    private const val TAG = "Snake.Launcher"
     private const val STUB_PACKAGE = "com.snake.engine.stub"
+
+    data class LaunchResult(val started: Boolean, val reason: String? = null)
 
     fun stubClassFor(slotId: Int): String = "$STUB_PACKAGE.ProxyActivity\$P$slotId"
 
-    /**
-     * @return the intent that was started, or null when the launch was refused.
-     */
-    fun launch(
-        context: Context,
-        slotId: Int,
-        guestClass: String,
-        guestPackage: String,
-    ): Intent? {
+    fun authorityFor(slotId: Int): String =
+        "${EngineContract.PROXY_AUTHORITY_PREFIX}$slotId"
+
+    /** Launches the app's first declared activity. */
+    fun launch(context: Context, slotId: Int, app: InstalledApp): LaunchResult {
+        val activity = app.launchActivity
+            ?: return LaunchResult(false, "no activity declared in ${app.packageName}")
+        return launch(context, slotId, app, activity)
+    }
+
+    fun launch(context: Context, slotId: Int, app: InstalledApp, activityClass: String): LaunchResult {
+        if (!attach(context, slotId, app)) {
+            return LaunchResult(false, "attach failed for ${app.packageName}")
+        }
+
         val intent = Intent().apply {
             setClassName(context.packageName, stubClassFor(slotId))
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            GuestIntent.with(this, guestClass, guestPackage)
-            putExtra(ProxyBridge.EXTRA_SLOT_ID, slotId)
+            putExtra(EngineContract.EXTRA_SLOT_ID, slotId)
+            putExtra(GuestIntent.EXTRA_GUEST_CLASS, activityClass)
+            putExtra(GuestIntent.EXTRA_GUEST_PACKAGE, app.packageName)
+            putExtra(GuestIntent.EXTRA_GUEST_APK, app.apkPath)
+            putExtra(GuestIntent.EXTRA_GUEST_DATA, app.dataDir)
+            putExtra(GuestIntent.EXTRA_GUEST_LIB, app.libDir)
         }
+
         return try {
             context.startActivity(intent)
-            intent
+            LaunchResult(true)
         } catch (t: Throwable) {
-            android.util.Log.e("Snake.Launcher", "launch failed", t)
-            null
+            Log.e(TAG, "startActivity failed", t)
+            LaunchResult(false, t.message)
+        }
+    }
+
+    /**
+     * Delivers the client config through the slot provider.
+     *
+     * A ContentProvider call creates the process if it is not alive, which is the
+     * only way to hand over state before the first activity exists.
+     */
+    fun attach(context: Context, slotId: Int, app: InstalledApp): Boolean {
+        val config = ClientConfig(
+            packageName = app.packageName,
+            processName = ":p$slotId",
+            slotId = slotId,
+            userId = 0,
+            appId = Math.abs(app.packageName.hashCode()),
+            flags = 0,
+            dataDir = app.dataDir,
+            sourceDir = app.apkPath,
+            nativeLibDir = app.libDir,
+        )
+
+        val bundle = EngineBundles.bundleOf(EngineContract.KEY_CLIENT_CONFIG to config)
+        val uri = Uri.parse("content://${authorityFor(slotId)}")
+
+        return try {
+            val reply = context.contentResolver.call(uri, EngineContract.METHOD_ATTACH, null, bundle)
+            val code = reply?.getInt(EngineContract.KEY_RESULT_CODE, -1) ?: -1
+            Log.i(TAG, "attach slot $slotId -> code=$code")
+            code == EngineContract.RESULT_OK
+        } catch (t: Throwable) {
+            Log.e(TAG, "attach threw", t)
+            false
         }
     }
 
     /** B2 path: prove the hook with the built-in probe activity. */
-    fun launchProbe(context: Context, slotId: Int = 0): Intent? =
-        launch(context, slotId, ProbeGuestActivity.NAME, context.packageName)
+    fun launchProbe(context: Context, slotId: Int = 0): LaunchResult {
+        val probe = InstalledApp(
+            packageName = context.packageName,
+            label = "probe",
+            versionCode = 0,
+            versionName = "0",
+            apkPath = "",
+            dataDir = context.filesDir.absolutePath,
+            libDir = context.applicationInfo.nativeLibraryDir,
+            activities = listOf(ProbeGuestActivity.NAME),
+        )
+        val intent = Intent().apply {
+            setClassName(context.packageName, stubClassFor(slotId))
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra(EngineContract.EXTRA_SLOT_ID, slotId)
+            putExtra(GuestIntent.EXTRA_GUEST_CLASS, ProbeGuestActivity.NAME)
+            putExtra(GuestIntent.EXTRA_GUEST_PACKAGE, context.packageName)
+        }
+        return try {
+            context.startActivity(intent)
+            LaunchResult(true)
+        } catch (t: Throwable) {
+            LaunchResult(false, t.message)
+        }
+    }
 }

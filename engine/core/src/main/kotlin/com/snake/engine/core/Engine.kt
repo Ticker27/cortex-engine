@@ -11,6 +11,8 @@ import com.snake.engine.api.ISlotAllocator
 import com.snake.engine.api.IIoPolicy
 import com.snake.engine.api.IHookRegistry
 import com.snake.engine.api.InMemoryServiceRegistry
+import com.snake.engine.core.apps.GuestClassLoaders
+import com.snake.engine.core.apps.PackageRepository
 
 /**
  * Single entry point for every process of the host app.
@@ -74,7 +76,10 @@ object Engine : IEngine {
         Native.init(Build.VERSION.SDK_INT)
 
         when (role) {
-            EngineRole.SERVER -> EngineServer.start(app)
+            EngineRole.SERVER -> {
+                PackageRepository.load(app)
+                EngineServer.start(app)
+            }
             EngineRole.CLIENT -> ClientBootstrap.awaitAttach()
             EngineRole.MAIN -> Unit
         }
@@ -123,5 +128,7 @@ object Engine : IEngine {
         (slots as? SlotAllocatorImpl)?.reset()
         io.clear()
         (hooks as? HookRegistryImpl)?.reset()
+        PackageRepository.reset()
+        GuestClassLoaders.reset()
     }
 }

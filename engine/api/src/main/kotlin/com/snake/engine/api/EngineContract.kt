@@ -28,6 +28,17 @@ object EngineContract {
     const val KEY_SERVICE_BINDER: String = "engine.v1.service_binder"
     const val KEY_RESULT_CODE: String = "engine.v1.result_code"
 
+    /** Authority of the per-slot provider that receives the attach payload. */
+    const val PROXY_AUTHORITY_PREFIX: String = "com.snake.proxy_content_provider_"
+
+    /** Intent extras handed to a stub activity by [GuestLauncher]. */
+    const val EXTRA_GUEST_CLASS: String = "engine.extra.guest_class"
+    const val EXTRA_GUEST_PACKAGE: String = "engine.extra.guest_package"
+    const val EXTRA_GUEST_APK: String = "engine.extra.guest_apk"
+    const val EXTRA_GUEST_DATA: String = "engine.extra.guest_data"
+    const val EXTRA_GUEST_LIB: String = "engine.extra.guest_lib"
+    const val EXTRA_SLOT_ID: String = "engine.extra.slot_id"
+
     const val RESULT_OK: Int = 0
     const val RESULT_VERSION_MISMATCH: Int = 1
     const val RESULT_SERVICE_NOT_FOUND: Int = 2

@@ -49,7 +49,6 @@ abstract class ProxyContentProvider : ContentProvider() {
 
     companion object {
         /** authority(slot) must match the manifest; single source of truth. */
-        fun authorityFor(slotId: Int): String = "${authorityPrefix}${slotId}"
-        const val authorityPrefix = "com.snake.proxy_content_provider_"
+        fun authorityFor(slotId: Int): String = "${EngineContract.PROXY_AUTHORITY_PREFIX}${slotId}"
     }
 }

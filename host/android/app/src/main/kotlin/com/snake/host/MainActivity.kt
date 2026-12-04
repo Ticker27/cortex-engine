@@ -6,16 +6,19 @@ import com.snake.engine.api.EngineContract
 import com.snake.engine.core.Engine
 import com.snake.engine.core.activity.ActivityThreadPatcher
 import com.snake.engine.core.activity.GuestLauncher
+import com.snake.engine.core.package.AppInstaller
+import com.snake.engine.core.package.PackageRepository
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 /**
  * Single bridge between Dart and the engine.
  *
- * Everything is answered on a background executor: the registry and the slot
- * allocator take locks a guest process may hold, and the UI thread must never
- * wait on a slot.
+ * Every handler runs on the engine executor: an install copies megabytes and the
+ * slot allocator takes locks a guest process may hold. Results are posted back to
+ * the UI thread explicitly so a long install never blocks the first frame.
  */
 class MainActivity : FlutterActivity() {
 
@@ -28,37 +31,68 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "status" -> io.execute {
-                        runCatching { statusPayload() }
-                            .onSuccess { reply(result, it) }
-                            .onFailure { replyError(result, it) }
-                    }
+                    "status" -> background(result) { statusPayload() }
+                    "apps" -> background(result) { appsPayload() }
 
                     "translate" -> {
                         val path = call.argument<String>("path")
                         if (path == null) {
                             result.error("BAD_ARGS", "path is required", null)
                         } else {
-                            io.execute {
-                                runCatching { Engine.io.translate(path) }
-                                    .onSuccess { reply(result, it) }
-                                    .onFailure { replyError(result, it) }
+                            background(result) { Engine.io.translate(path) }
+                        }
+                    }
+
+                    "installBundled" -> background(result) {
+                        val res = AppInstaller.installBundled(this)
+                        resultPayload(res.ok, res.app?.packageName, res.error)
+                    }
+
+                    "install" -> {
+                        val path = call.argument<String>("path")
+                        if (path == null) {
+                            result.error("BAD_ARGS", "path is required", null)
+                        } else {
+                            background(result) {
+                                val res = AppInstaller.install(this, File(path))
+                                resultPayload(res.ok, res.app?.packageName, res.error)
+                            }
+                        }
+                    }
+
+                    "launch" -> {
+                        val packageName = call.argument<String>("package")
+                        val slot = call.argument<Int>("slot") ?: 0
+                        val app = packageName?.let { PackageRepository.find(it) }
+                        if (app == null) {
+                            result.error("NOT_INSTALLED", "no app $packageName", null)
+                        } else {
+                            background(result) {
+                                val res = GuestLauncher.launch(this, slot, app)
+                                resultPayload(res.started, app.packageName, res.reason)
                             }
                         }
                     }
 
                     "launchProbe" -> {
                         val slot = call.argument<Int>("slot") ?: 0
-                        io.execute {
-                            runCatching { GuestLauncher.launchProbe(this, slot) }
-                                .onSuccess { reply(result, it != null) }
-                                .onFailure { replyError(result, it) }
+                        background(result) {
+                            val res = GuestLauncher.launchProbe(this, slot)
+                            resultPayload(res.started, "probe", res.reason)
                         }
                     }
 
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun background(result: MethodChannel.Result, block: () -> Any?) {
+        io.execute {
+            runCatching(block)
+                .onSuccess { reply(result, it) }
+                .onFailure { replyError(result, it) }
+        }
     }
 
     private fun statusPayload(): Map<String, Any?> = mapOf(
@@ -71,6 +105,23 @@ class MainActivity : FlutterActivity() {
         "native" to com.snake.engine.core.Native.available,
         "hook" to ActivityThreadPatcher.isInstalled(),
         "rules" to Engine.io.size(),
+        "installed" to PackageRepository.all().size,
+    )
+
+    private fun appsPayload(): List<Map<String, Any?>> = PackageRepository.all().map { app ->
+        mapOf(
+            "package" to app.packageName,
+            "label" to app.label,
+            "version" to app.versionName,
+            "activities" to app.activities.size,
+            "launch" to app.launchActivity,
+        )
+    }
+
+    private fun resultPayload(ok: Boolean, packageName: String?, error: String?) = mapOf(
+        "ok" to ok,
+        "package" to packageName,
+        "error" to error,
     )
 
     private fun reply(result: MethodChannel.Result, value: Any?) {

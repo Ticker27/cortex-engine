@@ -48,3 +48,6 @@ project(":engine:api").projectDir = file("../../engine/api")
 project(":engine:core").projectDir = file("../../engine/core")
 project(":engine:native").projectDir = file("../../engine/native")
 project(":engine:stub").projectDir = file("../../engine/stub")
+
+include(":samples:guest")
+project(":samples:guest").projectDir = file("../../samples/guest")
