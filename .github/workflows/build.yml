@@ -105,7 +105,7 @@ jobs:
 
       - name: Build APK
         working-directory: host/android
-        run: ./gradlew :app:assembleDebug --stacktrace --no-daemon
+        run: ./gradlew :app:assembleDebug --stacktrace --no-daemon -Ptarget-platform=android-arm64
 
       - name: Locate apk
         run: find host -name "*.apk" -path "*outputs*" -print

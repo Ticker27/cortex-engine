@@ -15,6 +15,12 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+
+        // Test phase: one ABI only. The engine ships arm64-v8a; 32-bit hooks
+        // land in B3, so there is no reason to package three dead ABIs here.
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     buildTypes {

@@ -247,6 +247,49 @@ def audit_app() -> None:
         problems.append("pubspec.yaml has no flutter dependency")
 
 
+def audit_hook_path() -> None:
+    core = os.path.join(ROOT, "engine/core/src/main/kotlin/com/snake/engine/core")
+    manifest = read(manifest_path())
+
+    if "ProbeGuestActivity" in manifest:
+        problems.append("ProbeGuestActivity must stay out of the manifest: it is only reachable via the hook")
+
+    bootstrap = read(os.path.join(core, "ClientBootstrap.kt"))
+    if "ActivityThreadPatcher.install()" not in bootstrap:
+        problems.append("ClientBootstrap never installs the ActivityThread patch")
+
+    patcher = read(os.path.join(core, "activity/ActivityThreadPatcher.kt"))
+    if '"mInstrumentation"' not in patcher:
+        problems.append("ActivityThreadPatcher must target mInstrumentation")
+
+    launcher = read(os.path.join(core, "activity/GuestLauncher.kt"))
+    if "ProxyActivity\\$P" not in launcher:
+        problems.append("GuestLauncher does not build the ProxyActivity$P<N> class name")
+    else:
+        for i in range(4):
+            if f"ProxyActivity$P{i}" not in manifest:
+                problems.append(f"GuestLauncher targets slot {i} but the manifest has no stub")
+
+    instrumentation = read(os.path.join(core, "activity/EngineInstrumentation.kt"))
+    if "override fun newActivity" not in instrumentation:
+        problems.append("EngineInstrumentation must override newActivity")
+
+
+def audit_abi() -> None:
+    app = read(os.path.join(ROOT, "host/android/app/build.gradle.kts"))
+    native = read(os.path.join(ROOT, "engine/native/build.gradle.kts"))
+
+    for label, text in (("host app", app), ("engine native", native)):
+        if "armeabi" in text or "x86" in text:
+            problems.append(f"{label} still references a 32-bit ABI")
+        if "arm64-v8a" not in text:
+            problems.append(f"{label} does not filter to arm64-v8a")
+
+    workflow = read(os.path.join(ROOT, ".github/workflows/build.yml"))
+    if "target-platform=android-arm64" not in workflow:
+        problems.append("CI does not pin the flutter target platform to android-arm64")
+
+
 def audit_flutter_channel() -> None:
     dart = read(os.path.join(ROOT, "host/lib/main.dart"))
     activity = read(
@@ -257,7 +300,8 @@ def audit_flutter_channel() -> None:
     if not channel or channel.group(1) not in activity:
         problems.append("Dart and Kotlin use different method channels")
 
-    for method in ("status", "translate"):
+    invoked = set(re.findall(r"invokeMethod<[^>]*>\('(\w+)'", dart))
+    for method in sorted(invoked):
         if f'"{method}"' not in activity:
             problems.append(f"Dart calls '{method}' but MainActivity does not handle it")
 
@@ -293,6 +337,8 @@ def main() -> int:
     audit_api_purity()
     audit_jni()
     audit_app()
+    audit_hook_path()
+    audit_abi()
     audit_flutter_channel()
     audit_wire_contract()
 

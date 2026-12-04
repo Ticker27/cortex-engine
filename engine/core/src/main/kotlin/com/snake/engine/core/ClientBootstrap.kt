@@ -2,13 +2,15 @@ package com.snake.engine.core
 
 import android.util.Log
 import com.snake.engine.api.EngineContract
+import com.snake.engine.core.activity.ActivityThreadPatcher
 
 /**
  * Client-side half of the attach handshake.
  *
  * The server spawns the slot process by starting a stub component; the stub
- * provider then calls [Engine.onClientAttached] with a [ClientConfig]. Until
- * that happens the process exists but must not run guest code.
+ * provider then calls [Engine.onClientAttached] with a [ClientConfig]. Only
+ * after that may the process run guest code — and only after that is the
+ * ActivityThread instrumentation swapped in.
  */
 object ClientBootstrap {
 
@@ -39,7 +41,13 @@ object ClientBootstrap {
         Native.init(android.os.Build.VERSION.SDK_INT)
         installDefaultIoRules(config)
 
-        Log.i(TAG, "attached: $config")
+        // B2: own the Instrumentation before the first activity is launched.
+        val hooked = ActivityThreadPatcher.install()
+        Log.i(TAG, "attached: $config (instrumentation=$hooked)")
+
+        if (!hooked) {
+            Log.e(TAG, "guest activity launch will not work in this process")
+        }
     }
 
     /**
@@ -68,5 +76,6 @@ object ClientBootstrap {
 
     internal fun reset() {
         attached = false
+        ActivityThreadPatcher.restore()
     }
 }

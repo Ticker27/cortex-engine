@@ -32,7 +32,10 @@ class EngineStatus {
     required this.version,
     required this.services,
     required this.slots,
+    required this.busy,
     required this.native,
+    required this.hook,
+    required this.rules,
   });
 
   final String role;
@@ -40,7 +43,10 @@ class EngineStatus {
   final int version;
   final List<String> services;
   final int slots;
+  final int busy;
   final bool native;
+  final bool hook;
+  final int rules;
 
   static EngineStatus fromMap(Map<Object?, Object?> map) => EngineStatus(
         role: '${map['role']}',
@@ -48,7 +54,10 @@ class EngineStatus {
         version: map['version'] as int? ?? -1,
         services: (map['services'] as List<Object?>? ?? const []).map((e) => '$e').toList(),
         slots: map['slots'] as int? ?? 0,
+        busy: map['busy'] as int? ?? 0,
         native: map['native'] as bool? ?? false,
+        hook: map['hook'] as bool? ?? false,
+        rules: map['rules'] as int? ?? 0,
       );
 }
 
@@ -63,6 +72,11 @@ class EngineClient {
   Future<String> translate(String path) async {
     final result = await _channel.invokeMethod<String>('translate', {'path': path});
     return result ?? path;
+  }
+
+  Future<bool> launchProbe(int slot) async {
+    final result = await _channel.invokeMethod<bool>('launchProbe', {'slot': slot});
+    return result ?? false;
   }
 }
 
@@ -99,6 +113,14 @@ class _DashboardPageState extends State<DashboardPage> {
     }
   }
 
+  Future<void> _launchProbe() async {
+    final started = await _client.launchProbe(0);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(started ? 'slot 0 woken' : 'launch refused')),
+    );
+  }
+
   Future<void> _translate() async {
     final translated = await _client.translate(_probe);
     if (!mounted) return;
@@ -133,8 +155,10 @@ class _DashboardPageState extends State<DashboardPage> {
               'role': status.role,
               'process': status.process,
               'contract': 'v${status.version}',
-              'slots': '${status.slots}',
+              'slots': '${status.busy}/${status.slots} busy',
               'native': status.native ? 'loaded' : 'missing',
+              'hook': status.hook ? 'instrumented' : 'not installed',
+              'io rules': '${status.rules}',
             }),
             const SizedBox(height: 16),
             Text('Services', style: Theme.of(context).textTheme.titleMedium),
@@ -160,6 +184,13 @@ class _DashboardPageState extends State<DashboardPage> {
             ),
             const SizedBox(height: 8),
             FilledButton(onPressed: _translate, child: const Text('Translate')),
+            const SizedBox(height: 24),
+            Text('B2 probe', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            FilledButton.tonal(
+              onPressed: _launchProbe,
+              child: const Text('Launch guest probe in slot 0'),
+            ),
           ],
         ],
       ),

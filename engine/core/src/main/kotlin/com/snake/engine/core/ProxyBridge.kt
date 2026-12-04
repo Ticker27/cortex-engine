@@ -9,6 +9,8 @@ import android.os.Bundle
 import android.os.IBinder
 import android.util.Log
 import com.snake.engine.api.EngineContract
+import com.snake.engine.core.activity.ActivityThreadPatcher
+import com.snake.engine.core.activity.GuestIntent
 
 /**
  * Behaviour behind every stub component.
@@ -21,38 +23,40 @@ object ProxyBridge {
 
     private const val TAG = "Snake.ProxyBridge"
 
+    internal const val EXTRA_TARGET_COMPONENT = "engine.extra.target_component"
+    internal const val EXTRA_SLOT_ID = "engine.extra.slot_id"
+
     // --- activities ---------------------------------------------------------
 
+    /**
+     * Reached only when the instrumentation did **not** swap the instance in.
+     * With B2 installed, [com.snake.engine.core.activity.EngineInstrumentation]
+     * returns the guest activity and this method never runs.
+     */
     fun onActivityCreate(activity: Activity, intent: Intent?) {
-        Log.d(TAG, "activity create: ${activity.javaClass.simpleName} intent=${intent?.action}")
-        // Guest activity launching lands here once the ART hook is in place (B2).
-        if (intent == null) {
+        val guest = GuestIntent.guestClass(intent)
+        Log.i(TAG, "activity create: ${activity.javaClass.simpleName} guest=$guest " +
+            "hook=${ActivityThreadPatcher.isInstalled()}")
+        if (guest != null) {
+            // Hook not installed in this process: keep the user informed instead
+            // of showing a blank stub window.
             activity.finish()
             return
         }
-        dispatchIntent(activity, intent)
+        if (intent == null) {
+            activity.finish()
+        }
     }
 
     fun onActivityNewIntent(activity: Activity, intent: Intent) {
         Log.d(TAG, "new intent: ${intent.action} data=${intent.data}")
-        dispatchIntent(activity, intent)
-    }
-
-    private fun dispatchIntent(activity: Activity, intent: Intent) {
-        val target = intent.getStringExtra(EXTRA_TARGET_COMPONENT)
-        if (target == null) {
-            Log.d(TAG, "no guest target in intent, nothing to launch")
-            return
-        }
-        Log.i(TAG, "guest target requested: $target")
     }
 
     // --- services -----------------------------------------------------------
 
     fun onBindService(intent: Intent?): IBinder? {
         if (intent == null) return null
-        val guestService = intent.getStringExtra(EXTRA_TARGET_COMPONENT) ?: return null
-        Log.i(TAG, "bind guest service: $guestService")
+        Log.i(TAG, "bind guest service: ${intent.getStringExtra(EXTRA_TARGET_COMPONENT)}")
         return null
     }
 
@@ -108,6 +112,4 @@ object ProxyBridge {
             pending.finish()
         }
     }
-
-    internal const val EXTRA_TARGET_COMPONENT = "engine.extra.target_component"
 }
