@@ -12,9 +12,11 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GRADLE_VERSION: "8.9"
+  GRADLE_VERSION: "8.11.1"
   NDK_VERSION: "27.0.12077973"
   FLUTTER_CHANNEL: stable
+  ANDROID_HOME: /usr/local/lib/android/sdk
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
 jobs:
   engine:
@@ -32,12 +34,12 @@ jobs:
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
 
-      - uses: android-actions/setup-android@v3
-
       - name: Install SDK packages
         run: |
-          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;${NDK_VERSION}"
-          yes | sdkmanager --licenses > /dev/null || true
+          SDKMANAGER=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | tail -1)
+          echo "using $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "ndk;${NDK_VERSION}"
 
       - name: Assemble engine
         run: gradle :engine:api:build :engine:core:assembleDebug :engine:stub:assembleDebug --stacktrace
@@ -72,12 +74,12 @@ jobs:
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
 
-      - uses: android-actions/setup-android@v3
-
       - name: Install SDK packages
         run: |
-          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;${NDK_VERSION}"
-          yes | sdkmanager --licenses > /dev/null || true
+          SDKMANAGER=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | tail -1)
+          echo "using $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "ndk;${NDK_VERSION}"
 
       - name: Generate gradle wrapper
         working-directory: host/android
