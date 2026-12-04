@@ -6,8 +6,8 @@ import com.snake.engine.api.EngineContract
 import com.snake.engine.core.Engine
 import com.snake.engine.core.activity.ActivityThreadPatcher
 import com.snake.engine.core.activity.GuestLauncher
-import com.snake.engine.core.package.AppInstaller
-import com.snake.engine.core.package.PackageRepository
+import com.snake.engine.core.apps.AppInstaller
+import com.snake.engine.core.apps.PackageRepository
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel

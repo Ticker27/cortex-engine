@@ -47,6 +47,52 @@ def find_kt(package: str, simple_name: str) -> str | None:
     return None
 
 
+# ------------------------------------------------------------------ imports ---
+def all_kotlin_files():
+    for dirpath, _, files in os.walk(ROOT):
+        if os.sep + "build" + os.sep in dirpath or ".git" in dirpath:
+            continue
+        for f in files:
+            if f.endswith(".kt"):
+                yield os.path.join(dirpath, f)
+
+
+def kotlin_package_index() -> dict[str, set[str]]:
+    """package -> declared top-level type names, from the engine tree."""
+    index: dict[str, set[str]] = {}
+    for path in kotlin_files(os.path.join(ROOT, "engine")):
+        text = read(path)
+        pkg = re.search(r"^package\s+([\w.]+)", text, re.M)
+        if not pkg:
+            continue
+        declared = set(re.findall(
+            r"^(?:abstract\s+|open\s+|data\s+|sealed\s+|enum\s+|final\s+)*"
+            r"(?:class|object|interface)\s+(\w+)",
+            text, re.M))
+        index.setdefault(pkg.group(1), set()).update(declared)
+    return index
+
+
+def audit_kotlin_imports() -> None:
+    """
+    Resolve every `com.snake.engine.*` import against the engine sources.
+
+    Host sources are scanned too: a stale import that only breaks the app module
+    must fail here, not in the release build.
+    """
+    index = kotlin_package_index()
+    for path in all_kotlin_files():
+        text = read(path)
+        for imp in re.findall(r"^import\s+(com\.snake\.engine\.[\w.]+)\s*$", text, re.M):
+            pkg, _, simple = imp.rpartition(".")
+            if simple == "*":
+                if pkg not in index:
+                    problems.append(f"{rel(path)}: unknown package {pkg}")
+                continue
+            if simple not in index.get(pkg, set()):
+                problems.append(f"{rel(path)}: unresolved import {imp}")
+
+
 # ---------------------------------------------------------------- manifest ---
 def manifest_path() -> str:
     return os.path.join(ROOT, "engine/stub/src/main/AndroidManifest.xml")
@@ -377,6 +423,7 @@ def audit_wire_contract() -> None:
 def main() -> int:
     audit_manifest()
     audit_gradle()
+    audit_kotlin_imports()
     audit_api_purity()
     audit_jni()
     audit_app()
