@@ -71,8 +71,9 @@ Everything crossing a process boundary is in `EngineContract`:
 | B2 | ART entry-point hook (guest activity launch) | next |
 | B3 | package/storage repository + guest classloader + launch | **verified on device** — see `docs/evidence/b3-guest-activity.png` |
 | B4 | guest Context + Resources (packageName, filesDir, asset manager) | **verified on device** — `docs/evidence/b4-guest-context.png` |
+| B5 | shell storage tree + enforced io policy (open/openat/mkdirat/statx) | **verified on device** — `docs/evidence/b5-shell-io.png`, `docs/logs/2026-12-05-b5-device.log` |
 | B4b | IO policy wired into `openat`/`faccessat` | partial (rule engine + hook skeleton) |
-| B5 | dynamic slot reclaim | — |
+| B5b | guest Application + PackageManager, multi-slot | next |
 | B6 | UI polish, VPN routing, daemon hardening | — |
 
 Native facts worth knowing before B2:
