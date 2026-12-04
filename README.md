@@ -50,7 +50,7 @@ Everything crossing a process boundary is in `EngineContract`:
 | B0 | api + core contracts, slot allocator, registry | done |
 | B1 | stub components + provider bootstrap handshake | done |
 | B2 | ART entry-point hook (guest activity launch) | next |
-| B3 | package/storage repository + guest classloader + launch | **verified on device** (`docs/evidence/b3-guest-activity.png`) |
+| B3 | package/storage repository + guest classloader + launch | **verified on device** — see `docs/evidence/b3-guest-activity.png` |
 | B4 | guest Resources/Context (packageName, theme, asset manager) | next — currently the guest sees host resources |
 | B4b | IO policy wired into `openat`/`faccessat` | partial (rule engine + hook skeleton) |
 | B5 | dynamic slot reclaim | — |
