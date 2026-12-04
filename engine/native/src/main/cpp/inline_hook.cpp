@@ -52,6 +52,12 @@ bool isPatched(const void* target) {
 }
 
 bool installInline(void* target, void* replacement, void** original, char* error, size_t errorLen) {
+#if !defined(__aarch64__)
+    // The trampoline below is arm64 machine code. On any other ABI, patching
+    // would corrupt the target, so refuse instead of pretending it worked.
+    snprintf(error, errorLen, "inline hook is arm64 only");
+    return false;
+#endif
     if (target == nullptr || replacement == nullptr) {
         snprintf(error, errorLen, "null target or replacement");
         return false;

@@ -116,7 +116,25 @@ jobs:
 
       - name: Build release APK (AOT libapp.so)
         working-directory: host/android
-        run: ./gradlew :app:assembleRelease --stacktrace --no-daemon -Ptarget-platform=android-arm64
+        run: ./gradlew :app:assembleRelease --stacktrace --no-daemon \
+          -Ptarget-platform=android-arm64,android-x64 \
+          -PsnakeAbis=arm64-v8a,x86_64
+
+      - name: Verify apk
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)
+          APK=host/android/app/build/outputs/apk/release/app-release.apk
+          ls -la "$APK"
+          "$BT/apksigner" verify --verbose "$APK"
+          "$BT/aapt2" dump badging "$APK" | head -8
+          "$BT/aapt2" dump badging "$APK" | grep -q "sdkVersion:'28'" \
+            || { echo "::error::minSdkVersion missing or wrong"; exit 1; }
+          "$BT/aapt2" dump badging "$APK" | grep -q "targetSdkVersion:'35'" \
+            || { echo "::error::targetSdkVersion missing or wrong"; exit 1; }
+          "$BT/aapt2" dump badging "$APK" | grep "native-code:" | grep -q "arm64-v8a" \
+            || { echo "::error::arm64-v8a missing from the apk"; exit 1; }
+          "$BT/aapt2" dump badging "$APK" | grep "native-code:" | grep -q "x86_64" \
+            || { echo "::error::x86_64 missing from the apk"; exit 1; }
 
       - name: Locate apk
         run: find host -name "*.apk" -path "*outputs*" -print

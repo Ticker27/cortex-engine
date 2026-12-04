@@ -16,8 +16,10 @@ android {
             }
         }
         ndk {
-            // 32-bit is a separate hook implementation; ship 64-bit first.
-            abiFilters += listOf("arm64-v8a")
+            // 32-bit needs a separate hook implementation. x86_64 exists so the
+            // engine can be exercised on an emulator; the hook is inert there.
+            abiFilters += (providers.gradleProperty("snakeAbis").orNull
+                ?: "arm64-v8a,x86_64").split(",")
         }
     }
 

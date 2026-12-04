@@ -326,14 +326,24 @@ def audit_abi() -> None:
     native = read(os.path.join(ROOT, "engine/native/build.gradle.kts"))
 
     for label, text in (("host app", app), ("engine native", native)):
-        if "armeabi" in text or "x86" in text:
-            problems.append(f"{label} still references a 32-bit ABI")
+        if "armeabi" in text:
+            problems.append(f"{label} still references the 32-bit arm ABI")
         if "arm64-v8a" not in text:
             problems.append(f"{label} does not filter to arm64-v8a")
+        # x86_64 is allowed (emulator); bare 32-bit x86 is not.
+        if re.search(r'"x86"|\bx86\s*,', text):
+            problems.append(f"{label} references the 32-bit x86 ABI")
 
     workflow = read(os.path.join(ROOT, ".github/workflows/build.yml"))
     if "target-platform=android-arm64" not in workflow:
-        problems.append("CI does not pin the flutter target platform to android-arm64")
+        problems.append("CI does not pin the flutter target platform")
+    for gate in ("apksigner", "sdkVersion:'28'", "targetSdkVersion:'35'"):
+        if gate not in workflow:
+            problems.append(f"CI does not verify the packaged apk ({gate})")
+
+    hook = read(os.path.join(ROOT, "engine/native/src/main/cpp/inline_hook.cpp"))
+    if "__aarch64__" not in hook:
+        problems.append("inline hook has no non-arm64 guard; it would patch foreign code")
 
 
 def audit_b3() -> None:

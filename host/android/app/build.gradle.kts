@@ -19,7 +19,10 @@ android {
         // Test phase: one ABI only. The engine ships arm64-v8a; 32-bit hooks
         // land in B3, so there is no reason to package three dead ABIs here.
         ndk {
-            abiFilters += listOf("arm64-v8a")
+            // Default keeps a device build small; CI also ships an emulator ABI
+            // so the test APK is not limited to arm64 hardware.
+            abiFilters += (providers.gradleProperty("snakeAbis").orNull
+                ?: "arm64-v8a").split(",")
         }
     }
 
