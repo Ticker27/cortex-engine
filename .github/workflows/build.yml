@@ -14,7 +14,7 @@ concurrency:
 env:
   GRADLE_VERSION: "8.11.1"
   NDK_VERSION: "27.0.12077973"
-  FLUTTER_CHANNEL: stable
+  FLUTTER_VERSION: "3.24.5"
   ANDROID_HOME: /usr/local/lib/android/sdk
   ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
@@ -78,7 +78,8 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          channel: ${{ env.FLUTTER_CHANNEL }}
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
           cache: true
 
       - name: Export FLUTTER_ROOT
@@ -100,9 +101,7 @@ jobs:
 
       - name: Generate gradle wrapper
         working-directory: host/android
-        env:
-          FLUTTER_ROOT: ${{ env.FLUTTER_ROOT }}
-        run: gradle wrapper --gradle-version ${GRADLE_VERSION}
+        run: gradle wrapper --gradle-version "${GRADLE_VERSION}"
 
       - name: Build APK
         working-directory: host
