@@ -66,19 +66,29 @@ Native facts worth knowing before B2:
 
 ## Build
 
+Toolchain pinned in CI: JDK 17, Gradle 8.11.1, AGP 8.7.3, Kotlin 2.0.21,
+Flutter 3.24.5, compileSdk/targetSdk 35, NDK 27.0.12077973, minSdk 28.
+
 Local:
 
 ```bash
 # engine only (no Flutter needed)
-cd engine-build && gradle :engine:core:assembleDebug
+gradle :engine:core:assembleDebug
 
-# full APK
-cd host && flutter pub get && flutter build apk --debug
+# host APK — Gradle is the source of truth for the output path
+cd host && flutter pub get
+cd android && ./gradlew :app:assembleDebug
+# -> android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-CI (`.github/workflows/build.yml`) installs JDK 17, Gradle 8.9, Flutter stable,
-Android SDK 35 and NDK 27, builds both modules, uploads the AARs and the APK, and
-attaches the APK to a GitHub release when a `v*` tag is pushed.
+`flutter build apk` may report "failed to produce an .apk" on this tree: the
+Flutter tool looks for the artifact under `host/build/app/outputs/flutter-apk`,
+while the Gradle build writes it under `host/android/app/build/outputs/apk`. The
+CI job calls Gradle directly for that reason.
+
+CI (`.github/workflows/build.yml`): `audit` → `engine` (Kotlin + NDK) → `host`
+(APK) → release on `v*` tags. `python3 tools/audit.py` runs first and blocks the
+build on any manifest/source/JNI/channel mismatch.
 
 ## Notes
 
