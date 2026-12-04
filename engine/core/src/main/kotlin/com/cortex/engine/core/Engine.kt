@@ -74,6 +74,7 @@ object Engine : IEngine {
         role = roleOf(processName)
 
         EngineLog.install(app)
+        com.cortex.engine.core.storage.RootLayout.migrate(app)
         Native.init(Build.VERSION.SDK_INT)
 
         // Every process needs the index: the UI lists apps, the engine resolves

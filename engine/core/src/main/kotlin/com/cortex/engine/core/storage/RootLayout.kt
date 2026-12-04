@@ -1,6 +1,7 @@
 package com.cortex.engine.core.storage
 
 import android.content.Context
+import com.cortex.engine.core.EngineLog
 import java.io.File
 import java.util.Locale
 
@@ -46,7 +47,7 @@ object RootLayout {
     // --- packages ---------------------------------------------------------
 
     fun appDir(context: Context, packageName: String): File =
-        File(data(context), "data/app/$packageName")
+        File(root(context), "data/app/$packageName")
 
     fun apk(context: Context, packageName: String): File =
         File(appDir(context, packageName), "base.apk")
@@ -60,7 +61,7 @@ object RootLayout {
     // --- per-user data ----------------------------------------------------
 
     fun userRoot(context: Context, userId: Int): File =
-        File(data(context), "data/user/$userId")
+        File(root(context), "data/user/$userId")
 
     fun userData(context: Context, packageName: String, userId: Int): File =
         File(userRoot(context, userId), packageName)
@@ -78,7 +79,7 @@ object RootLayout {
         File(userData(context, packageName, userId), "lib")
 
     fun userDe(context: Context, packageName: String, userId: Int): File =
-        File(data(context), "data/user_de/$userId/$packageName")
+        File(root(context), "data/user_de/$userId/$packageName")
 
     fun externalData(context: Context, packageName: String, userId: Int): File =
         File(
@@ -93,6 +94,23 @@ object RootLayout {
     fun userConf(context: Context): File = File(system(context), "user.conf")
     fun sharedUserConf(context: Context): File = File(system(context), "shared-user.conf")
     fun fakeLocationConf(context: Context): File = File(system(context), "fake-location.conf")
+
+    /**
+     * One-time cleanup of layouts this engine used before the shell tree.
+     *
+     * Both are ours, not the guest's, so deleting them cannot lose an app's data
+     * that a current build would still read.
+     */
+    fun migrate(context: Context) {
+        val legacy = listOf(
+            File(context.filesDir, "virtual"),
+            File(root(context), "data/data"),   // path built with a duplicated "data"
+        )
+        legacy.filter { it.exists() }.forEach { dir ->
+            val removed = dir.deleteRecursively()
+            EngineLog.w("RootLayout", "migrate: removed ${dir.absolutePath} ok=$removed")
+        }
+    }
 
     /** Creates every directory the engine expects before first use. */
     fun prepare(context: Context) {

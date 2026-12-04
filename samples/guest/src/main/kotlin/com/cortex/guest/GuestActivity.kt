@@ -29,6 +29,7 @@ class GuestActivity : Activity() {
             "",
             "package: $packageName",
             "filesDir: ${filesDir.absolutePath}",
+            "write test: ${writeMarker()}",
             "pid: ${Process.myPid()}",
             "class loader: ${javaClass.classLoader}",
             "task: $taskId",
@@ -47,4 +48,12 @@ class GuestActivity : Activity() {
 
         setContentView(root)
     }
+
+    /** Proves the IO policy: the guest path must land under the engine's root tree. */
+    private fun writeMarker(): String = runCatching {
+        val marker = java.io.File(filesDir, "hello.txt")
+        marker.parentFile?.mkdirs()
+        marker.writeText("cortex " + android.os.Process.myPid())
+        "ok (${marker.length()}B)"
+    }.getOrElse { "failed: ${it.javaClass.simpleName}" }
 }

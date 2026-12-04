@@ -71,6 +71,9 @@ class EngineInstrumentation : Instrumentation() {
             val f: Field = Instrumentation::class.java.getDeclaredField(field)
             f.isAccessible = true
             f.set(this, f.get(base))
+        } catch (t: NoSuchFieldException) {
+            // Field removed in this release; nothing to inherit.
+            EngineLog.d(tag, "field $field not present")
         } catch (t: Throwable) {
             EngineLog.w(tag, "cannot inherit $field", t)
         }
