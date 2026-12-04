@@ -49,6 +49,7 @@ abstract class ProxyContentProvider : ContentProvider() {
 
     companion object {
         /** authority(slot) must match the manifest; single source of truth. */
-        fun authorityFor(slotId: Int): String = "${EngineContract.PROXY_AUTHORITY_PREFIX}${slotId}"
+        fun authorityFor(hostPackage: String, slotId: Int): String =
+            EngineContract.proxyAuthority(hostPackage, slotId)
     }
 }

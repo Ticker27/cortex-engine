@@ -26,6 +26,18 @@ android {
         }
     }
 
+    signingConfigs {
+        // Test key, committed on purpose: a key generated per CI run makes every
+        // new artifact refuse to update the previous install. Not a secret, and
+        // not used for anything but local/test installs.
+        create("test") {
+            storeFile = file("test-keystore.jks")
+            storePassword = "snaketest"
+            keyAlias = "snake"
+            keyPassword = "snaketest"
+        }
+    }
+
     buildTypes {
         debug {
             // AGP rejects shrinkResources without code shrinking; keep both off
@@ -38,7 +50,7 @@ android {
             isShrinkResources = false
             // Test phase: the release build is AOT (libapp.so like the reference
             // engine) but signed with the debug key so it installs directly.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("test")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

@@ -19,7 +19,7 @@
 
         <provider
             android:name="com.snake.engine.stub.SystemCallProvider"
-            android:authorities="com.snake.engine.systemcall"
+            android:authorities="${applicationId}.engine.systemcall"
             android:exported="false"
             android:process=":engine" />
 
@@ -58,7 +58,7 @@
 
         <provider
             android:name="com.snake.engine.stub.ProxyContentProvider$P0"
-            android:authorities="com.snake.proxy_content_provider_0"
+            android:authorities="${applicationId}.proxy_provider_0"
             android:process=":p0"
             android:exported="false" />
 
@@ -109,7 +109,7 @@
 
         <provider
             android:name="com.snake.engine.stub.ProxyContentProvider$P1"
-            android:authorities="com.snake.proxy_content_provider_1"
+            android:authorities="${applicationId}.proxy_provider_1"
             android:process=":p1"
             android:exported="false" />
 
@@ -160,7 +160,7 @@
 
         <provider
             android:name="com.snake.engine.stub.ProxyContentProvider$P2"
-            android:authorities="com.snake.proxy_content_provider_2"
+            android:authorities="${applicationId}.proxy_provider_2"
             android:process=":p2"
             android:exported="false" />
 
@@ -211,7 +211,7 @@
 
         <provider
             android:name="com.snake.engine.stub.ProxyContentProvider$P3"
-            android:authorities="com.snake.proxy_content_provider_3"
+            android:authorities="${applicationId}.proxy_provider_3"
             android:process=":p3"
             android:exported="false" />
 

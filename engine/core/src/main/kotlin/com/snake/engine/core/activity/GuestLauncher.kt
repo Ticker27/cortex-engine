@@ -124,8 +124,8 @@ object GuestLauncher {
 
     fun stubClassFor(slotId: Int): String = "$STUB_PACKAGE.ProxyActivity\$P$slotId"
 
-    fun authorityFor(slotId: Int): String =
-        "${EngineContract.PROXY_AUTHORITY_PREFIX}$slotId"
+    fun authorityFor(context: Context, slotId: Int): String =
+        EngineContract.proxyAuthority(context.packageName, slotId)
 
     /** Launches the app's first declared activity. */
     fun launch(context: Context, slotId: Int, app: InstalledApp): LaunchResult {
@@ -179,7 +179,7 @@ object GuestLauncher {
         )
 
         val bundle = EngineBundles.bundleOf(EngineContract.KEY_CLIENT_CONFIG to config)
-        val uri = Uri.parse("content://${authorityFor(slotId)}")
+        val uri = Uri.parse("content://${authorityFor(context, slotId)}")
 
         return try {
             val reply = context.contentResolver.call(uri, EngineContract.METHOD_ATTACH, null, bundle)

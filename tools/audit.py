@@ -161,14 +161,16 @@ def audit_manifest() -> None:
     contract = read(
         os.path.join(ROOT, "engine/api/src/main/kotlin/com/snake/engine/api/EngineContract.kt")
     )
-    prefix_match = re.search(r'PROXY_AUTHORITY_PREFIX[^"]*"([^"]+)"', contract)
-    if prefix_match is None:
-        problems.append("EngineContract.PROXY_AUTHORITY_PREFIX not found")
+    suffix = re.search(r'PROXY_AUTHORITY_SUFFIX[^"]*"([^"]+)"', contract)
+    if suffix is None:
+        problems.append("EngineContract.PROXY_AUTHORITY_SUFFIX not found")
     else:
-        prefix = prefix_match.group(1)
         for i in range(declared_slots):
-            if f'android:authorities="{prefix}{i}"' not in text:
-                problems.append(f"manifest authority mismatch for slot {i}: expected {prefix}{i}")
+            expected = '${applicationId}' + suffix.group(1) + str(i)
+            if f'android:authorities="{expected}"' not in text:
+                problems.append(f"manifest authority for slot {i} must be {expected}")
+    if "${applicationId}" not in text:
+        problems.append("stub manifest authorities must be namespaced with ${applicationId}")
 
     stub_dir = os.path.join(ROOT, "engine/stub/src/main/kotlin/com/snake/engine/stub")
     for name in sorted(os.listdir(stub_dir)):
@@ -367,8 +369,10 @@ def audit_b3() -> None:
         problems.append("CI still builds debug; release AOT is expected")
 
     app_gradle = read(os.path.join(ROOT, "host/android/app/build.gradle.kts"))
-    if "signingConfigs.getByName(\"debug\")" not in app_gradle:
-        problems.append("release build has no signing config, the APK will not install")
+    if "signingConfigs.getByName(\"test\")" not in app_gradle:
+        problems.append("release build must use the committed test keystore")
+    if not os.path.exists(os.path.join(ROOT, "host/android/app/test-keystore.jks")):
+        problems.append("test-keystore.jks is missing; CI builds would not update-install")
 
     engine_kt = read(os.path.join(core, "Engine.kt"))
     if "PackageRepository.load" not in engine_kt:

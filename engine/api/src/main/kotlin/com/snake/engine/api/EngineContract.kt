@@ -28,8 +28,17 @@ object EngineContract {
     const val KEY_SERVICE_BINDER: String = "engine.v1.service_binder"
     const val KEY_RESULT_CODE: String = "engine.v1.result_code"
 
-    /** Authority of the per-slot provider that receives the attach payload. */
-    const val PROXY_AUTHORITY_PREFIX: String = "com.snake.proxy_content_provider_"
+    /**
+     * Authority suffix of the per-slot provider that receives the attach payload.
+     * Prefixed with the host applicationId so the engine can coexist with any
+     * other app that used the same scheme (the reference app does).
+     */
+    const val PROXY_AUTHORITY_SUFFIX: String = ".proxy_provider_"
+
+    fun proxyAuthority(hostPackage: String, slot: Int): String =
+        hostPackage + PROXY_AUTHORITY_SUFFIX + slot
+
+    const val SYSTEM_CALL_AUTHORITY_SUFFIX: String = ".engine.systemcall"
 
     /** Intent extras handed to a stub activity by [GuestLauncher]. */
     const val EXTRA_GUEST_CLASS: String = "engine.extra.guest_class"
