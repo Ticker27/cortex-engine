@@ -49,8 +49,9 @@ Everything crossing a process boundary is in `EngineContract`:
 | B0 | api + core contracts, slot allocator, registry | done |
 | B1 | stub components + provider bootstrap handshake | done |
 | B2 | ART entry-point hook (guest activity launch) | next |
-| B3 | package/storage repository + APK install | — |
-| B4 | IO policy wired into `openat`/`faccessat` | partial (rule engine + hook skeleton) |
+| B3 | package/storage repository + guest classloader + launch | **verified on device** (`docs/evidence/b3-guest-activity.png`) |
+| B4 | guest Resources/Context (packageName, theme, asset manager) | next — currently the guest sees host resources |
+| B4b | IO policy wired into `openat`/`faccessat` | partial (rule engine + hook skeleton) |
 | B5 | dynamic slot reclaim | — |
 | B6 | UI polish, VPN routing, daemon hardening | — |
 
@@ -63,6 +64,16 @@ Native facts worth knowing before B2:
 - `installHooks()` currently hooks `openat` and `faccessat` only, and returns
   false when neither patch lands. Anything that fails is logged, never silently
   ignored.
+
+## Device-verified behaviour (B3)
+
+Screenshot in `docs/evidence/b3-guest-activity.png` shows slot 0 running
+`com.snake.guest.GuestActivity` with a `DexClassLoader` over
+`/data/user/0/com.snake.host/files/virtual/apps/com.snake.guest/base.apk`, task 758.
+
+Known limitation at this stage: the guest activity sees the **host** package name and
+resources (`getPackageName()` → `com.snake.host`), because `LoadedApk`/`ContextImpl`
+are not virtualised yet. That is B4.
 
 ## Build
 
