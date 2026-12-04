@@ -1,0 +1,37 @@
+# Build output
+build/
+.gradle/
+.cxx/
+local.properties
+*.iml
+.idea/
+.kotlin/
+
+# Android
+*.apk
+*.aab
+*.ap_
+*.dex
+captures/
+
+# Flutter
+host/.dart_tool/
+host/.flutter-plugins
+host/.flutter-plugins-dependencies
+host/.packages
+host/pubspec.lock
+host/build/
+host/ios/
+host/web/
+host/linux/
+host/macos/
+host/windows/
+host/.metadata
+
+# NDK / native
+obj/
+libs/*.so
+
+# OS
+.DS_Store
+Thumbs.db
