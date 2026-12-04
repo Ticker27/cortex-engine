@@ -1,0 +1,310 @@
+#!/usr/bin/env python3
+"""Static consistency audit for the engine tree.
+
+Checks the things Gradle will not catch until runtime: manifest class names
+(including nested classes), module paths, slot count, authority prefixes, JNI
+registration tables, CMake source lists, and the Flutter channel contract.
+
+Run from the repo root:  python3 tools/audit.py
+"""
+from __future__ import annotations
+
+import os
+import re
+import sys
+import xml.etree.ElementTree as ET
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ANDROID = "{http://schemas.android.com/apk/res/android}"
+problems: list[str] = []
+
+
+def rel(path: str) -> str:
+    return os.path.relpath(path, ROOT)
+
+
+def kotlin_files(root: str | None = None):
+    base = root or os.path.join(ROOT, "engine")
+    for dirpath, _, files in os.walk(base):
+        if os.sep + "build" + os.sep in dirpath or ".git" in dirpath:
+            continue
+        for f in files:
+            if f.endswith(".kt"):
+                yield os.path.join(dirpath, f)
+
+
+def read(path: str) -> str:
+    return open(path, encoding="utf-8").read()
+
+
+def find_kt(package: str, simple_name: str) -> str | None:
+    for path in kotlin_files():
+        text = read(path)
+        if re.search(rf"^package\s+{re.escape(package)}\s*$", text, re.M) and re.search(
+            rf"(class|object|interface)\s+{re.escape(simple_name)}\b", text
+        ):
+            return path
+    return None
+
+
+# ---------------------------------------------------------------- manifest ---
+def manifest_path() -> str:
+    return os.path.join(ROOT, "engine/stub/src/main/AndroidManifest.xml")
+
+
+def audit_manifest() -> None:
+    path = manifest_path()
+    if not os.path.exists(path):
+        problems.append("engine/stub manifest is missing")
+        return
+
+    text = read(path)
+    app = ET.parse(path).getroot().find("application")
+    if app is None:
+        problems.append("manifest has no <application>")
+        return
+
+    processes: set[str] = set()
+    for tag in ("activity", "service", "provider", "receiver"):
+        for node in app.findall(tag):
+            name = node.get(ANDROID + "name")
+            if not name:
+                problems.append(f"<{tag}> without android:name")
+                continue
+            if name.startswith("."):
+                problems.append(f"<{tag} {name}> must use a fully qualified name")
+                continue
+
+            pkg, _, simple = name.rpartition(".")
+            outer, _, inner = simple.partition("$")
+            source = find_kt(pkg, outer)
+            if source is None:
+                problems.append(f"manifest component without source: {name}")
+            elif inner and not re.search(rf"class\s+{re.escape(inner)}\b", read(source)):
+                problems.append(f"{name}: nested class not declared in {rel(source)}")
+
+            process = node.get(ANDROID + "process")
+            if process:
+                processes.add(process)
+
+    slot_processes = {p for p in processes if re.fullmatch(r":p\d+", p)}
+    declared_slots = len(slot_processes)
+
+    engine = read(os.path.join(ROOT, "engine/core/src/main/kotlin/com/snake/engine/core/Engine.kt"))
+    match = re.search(r"SLOT_COUNT\s*=\s*(\d+)", engine)
+    if match is None:
+        problems.append("Engine.SLOT_COUNT not found")
+    elif int(match.group(1)) != declared_slots:
+        problems.append(
+            f"slot mismatch: Engine.SLOT_COUNT={match.group(1)} but manifest declares {declared_slots}"
+        )
+
+    for i in range(declared_slots):
+        for cls in (
+            f"ProxyActivity$P{i}",
+            f"ProxyActivity$P{i}_L",
+            f"TransparentProxyActivity$P{i}",
+            f"ProxyPendingActivity$P{i}",
+            f"ProxyService$P{i}",
+            f"ProxyJobService$P{i}",
+            f"ProxyContentProvider$P{i}",
+        ):
+            if cls not in text:
+                problems.append(f"manifest is missing {cls}")
+
+    provider = read(
+        os.path.join(ROOT, "engine/stub/src/main/kotlin/com/snake/engine/stub/ProxyContentProvider.kt")
+    )
+    prefix_match = re.search(r'authorityPrefix\s*=\s*"([^"]+)"', provider)
+    if prefix_match is None:
+        problems.append("ProxyContentProvider.authorityPrefix not found")
+    else:
+        prefix = prefix_match.group(1)
+        for i in range(declared_slots):
+            if f'android:authorities="{prefix}{i}"' not in text:
+                problems.append(f"manifest authority mismatch for slot {i}: expected {prefix}{i}")
+
+    stub_dir = os.path.join(ROOT, "engine/stub/src/main/kotlin/com/snake/engine/stub")
+    for name in sorted(os.listdir(stub_dir)):
+        if not name.endswith(".kt"):
+            continue
+        for cls in re.findall(r"^(?:abstract\s+)?class\s+(\w+)", read(os.path.join(stub_dir, name)), re.M):
+            if f"com.snake.engine.stub.{cls}" not in text:
+                problems.append(f"stub class never declared in manifest: {cls} ({name})")
+
+
+# ------------------------------------------------------------------ gradle ---
+def catalog_plugin_aliases() -> set[str]:
+    path = os.path.join(ROOT, "gradle/libs.versions.toml")
+    if not os.path.exists(path):
+        return set()
+    text = read(path)
+    plugins_section = text.split("[plugins]", 1)[-1]
+    return set(re.findall(r"^([\w-]+)\s*=\s*\{\s*id\s*=", plugins_section, re.M))
+
+
+def audit_gradle() -> None:
+    for settings_file in ("settings.gradle.kts", "host/android/settings.gradle.kts"):
+        path = os.path.join(ROOT, settings_file)
+        if not os.path.exists(path):
+            problems.append(f"{settings_file} missing")
+            continue
+        text = read(path)
+        base = os.path.dirname(path)
+
+        for match in re.finditer(r'projectDir\s*=\s*file\("([^"]+)"\)', text):
+            target = os.path.normpath(os.path.join(base, match.group(1)))
+            if not os.path.isdir(target):
+                problems.append(f"{settings_file}: projectDir does not exist: {match.group(1)}")
+
+        for match in re.finditer(r'from\(files\("([^"]+)"\)\)', text):
+            target = os.path.normpath(os.path.join(base, match.group(1)))
+            if not os.path.exists(target):
+                problems.append(f"{settings_file}: version catalog missing: {match.group(1)}")
+
+    for module in ("engine/api", "engine/core", "engine/native", "engine/stub", "host/android/app"):
+        if not os.path.exists(os.path.join(ROOT, module, "build.gradle.kts")):
+            problems.append(f"{module}/build.gradle.kts missing")
+
+    native_build = read(os.path.join(ROOT, "engine/native/build.gradle.kts"))
+    if 'namespace = "com.snake.engine.native"' in native_build:
+        problems.append("native namespace uses the java keyword 'native'")
+
+    aliases = catalog_plugin_aliases()
+    for module in ("engine/api", "engine/core", "engine/native", "engine/stub"):
+        text = read(os.path.join(ROOT, module, "build.gradle.kts"))
+        for group, name in re.findall(r"libs\.plugins\.(\w+)\.(\w+)", text):
+            if f"{group}-{name}" not in aliases:
+                problems.append(f"{module}: unknown plugin alias libs.plugins.{group}.{name}")
+
+
+# ------------------------------------------------------------------ purity ---
+def audit_api_purity() -> None:
+    api_root = os.path.join(ROOT, "engine/api")
+    for path in kotlin_files(api_root):
+        if re.search(r"^import\s+android[.\w]*", read(path), re.M):
+            problems.append(f"api module imports the Android SDK: {rel(path)}")
+    if "com.android" in read(os.path.join(api_root, "build.gradle.kts")):
+        problems.append("api module must stay a plain JVM library")
+
+
+# -------------------------------------------------------------------- JNI ----
+def audit_jni() -> None:
+    kotlin = os.path.join(ROOT, "engine/core/src/main/kotlin/com/snake/engine/core/Native.kt")
+    cpp = os.path.join(ROOT, "engine/native/src/main/cpp/jni_bridge.cpp")
+    if not (os.path.exists(kotlin) and os.path.exists(cpp)):
+        problems.append("JNI bridge files missing")
+        return
+
+    expected = set(re.findall(r"external fun (\w+)\(", read(kotlin)))
+    registered = set(
+        re.findall(r'(?:\{|\bSNAKE_JNI\()"(\w+)",\s*"', read(cpp))
+    )
+
+    missing = expected - registered
+    extra = registered - expected
+    if missing:
+        problems.append(f"JNI: Kotlin declares, C++ never registers: {sorted(missing)}")
+    if extra:
+        problems.append(f"JNI: C++ registers, Kotlin never declares: {sorted(extra)}")
+
+    class_ref = re.search(r'kNativeClass\s*=\s*"([^"]+)"', read(cpp))
+    package = re.search(r"^package\s+([\w.]+)", read(kotlin), re.M)
+    if class_ref and package:
+        expected_path = package.group(1).replace(".", "/") + "/Native"
+        if class_ref.group(1) != expected_path:
+            problems.append(f"JNI class mismatch: {class_ref.group(1)} != {expected_path}")
+
+    cpp_dir = os.path.dirname(cmake := os.path.join(ROOT, "engine/native/src/main/cpp/CMakeLists.txt"))
+    text = read(cmake)
+    for src in re.findall(r"^\s+(\w+\.cpp)\s*$", text, re.M):
+        if not os.path.exists(os.path.join(cpp_dir, src)):
+            problems.append(f"CMake lists a missing source: {src}")
+    for source in ("jni_bridge.cpp", "io_policy.cpp", "inline_hook.cpp"):
+        for header in re.findall(r'#include\s+"([^"]+)"', read(os.path.join(cpp_dir, source))):
+            if not os.path.exists(os.path.join(cpp_dir, header)):
+                problems.append(f"{source}: include missing: {header}")
+
+
+# --------------------------------------------------------------------- app ---
+def audit_app() -> None:
+    manifest = read(os.path.join(ROOT, "host/android/app/src/main/AndroidManifest.xml"))
+    app_name = re.search(r'android:name="\.(\w+)"', manifest)
+    host_dir = os.path.join(ROOT, "host/android/app/src/main/kotlin/com/snake/host")
+    for cls in ("HostApp", "MainActivity"):
+        if not os.path.exists(os.path.join(host_dir, f"{cls}.kt")):
+            problems.append(f"host class missing: {cls}.kt")
+    if app_name and app_name.group(1) != "HostApp":
+        problems.append("host manifest must point android:name at .HostApp")
+
+    if "Engine.install" not in read(os.path.join(host_dir, "HostApp.kt")):
+        problems.append("HostApp does not install the engine")
+
+    pubspec = os.path.join(ROOT, "host/pubspec.yaml")
+    if not os.path.exists(pubspec):
+        problems.append("host/pubspec.yaml missing")
+    elif "flutter:" not in read(pubspec):
+        problems.append("pubspec.yaml has no flutter dependency")
+
+
+def audit_flutter_channel() -> None:
+    dart = read(os.path.join(ROOT, "host/lib/main.dart"))
+    activity = read(
+        os.path.join(ROOT, "host/android/app/src/main/kotlin/com/snake/host/MainActivity.kt")
+    )
+
+    channel = re.search(r"MethodChannel\('([^']+)'\)", dart)
+    if not channel or channel.group(1) not in activity:
+        problems.append("Dart and Kotlin use different method channels")
+
+    for method in ("status", "translate"):
+        if f'"{method}"' not in activity:
+            problems.append(f"Dart calls '{method}' but MainActivity does not handle it")
+
+    for key in re.findall(r"map\['(\w+)'\]", dart):
+        if f'"{key}"' not in activity:
+            problems.append(f"Dart reads '{key}' but MainActivity never sends it")
+
+
+# ------------------------------------------------------------------- wire ----
+def audit_wire_contract() -> None:
+    contract = read(
+        os.path.join(ROOT, "engine/api/src/main/kotlin/com/snake/engine/api/EngineContract.kt")
+    )
+    for const in ("METHOD_ATTACH", "METHOD_RESOLVE", "METHOD_PING", "KEY_CLIENT_CONFIG", "KEY_SERVICE_NAME"):
+        if const not in contract:
+            problems.append(f"EngineContract is missing {const}")
+
+    bridge = read(os.path.join(ROOT, "engine/core/src/main/kotlin/com/snake/engine/core/ProxyBridge.kt"))
+    for const in ("METHOD_ATTACH", "METHOD_PING"):
+        if const not in bridge:
+            problems.append(f"ProxyBridge does not handle {const}")
+
+    provider = read(
+        os.path.join(ROOT, "engine/stub/src/main/kotlin/com/snake/engine/stub/SystemCallProvider.kt")
+    )
+    if "METHOD_RESOLVE" not in provider:
+        problems.append("SystemCallProvider does not handle the resolve method")
+
+
+def main() -> int:
+    audit_manifest()
+    audit_gradle()
+    audit_api_purity()
+    audit_jni()
+    audit_app()
+    audit_flutter_channel()
+    audit_wire_contract()
+
+    if problems:
+        print(f"{len(problems)} problem(s):")
+        for p in problems:
+            print(" -", p)
+        return 1
+
+    print("audit: clean")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

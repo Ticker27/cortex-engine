@@ -147,18 +147,20 @@ void jni_set_callback(JNIEnv* env, jclass, jobject callback) {
     }
 }
 
+// JNINativeMethod stores non-const char*; the literals below are never written.
+#define SNAKE_JNI(name, sig, fn) \
+    { const_cast<char*>(name), const_cast<char*>(sig), reinterpret_cast<void*>(fn) }
+
 const JNINativeMethod kMethods[] = {
-        {"nativeInit", "(I)Z", reinterpret_cast<void*>(&jni_init)},
-        {"nativeAddIoRule", "(Ljava/lang/String;Ljava/lang/String;II)V",
-         reinterpret_cast<void*>(&jni_add_rule)},
-        {"nativeRemoveIoRule", "(Ljava/lang/String;I)Z", reinterpret_cast<void*>(&jni_remove_rule)},
-        {"nativeTranslate", "(Ljava/lang/String;)Ljava/lang/String;",
-         reinterpret_cast<void*>(&jni_translate)},
-        {"nativeIsDenied", "(Ljava/lang/String;)Z", reinterpret_cast<void*>(&jni_denied)},
-        {"nativeClearIoRules", "()V", reinterpret_cast<void*>(&jni_clear)},
-        {"nativeIoRuleCount", "()I", reinterpret_cast<void*>(&jni_rule_count)},
-        {"nativeInstallHooks", "()Z", reinterpret_cast<void*>(&jni_install_hooks)},
-        {"nativeSetCallback", "(Ljava/lang/Object;)V", reinterpret_cast<void*>(&jni_set_callback)},
+        SNAKE_JNI("nativeInit", "(I)Z", &jni_init),
+        SNAKE_JNI("nativeAddIoRule", "(Ljava/lang/String;Ljava/lang/String;II)V", &jni_add_rule),
+        SNAKE_JNI("nativeRemoveIoRule", "(Ljava/lang/String;I)Z", &jni_remove_rule),
+        SNAKE_JNI("nativeTranslate", "(Ljava/lang/String;)Ljava/lang/String;", &jni_translate),
+        SNAKE_JNI("nativeIsDenied", "(Ljava/lang/String;)Z", &jni_denied),
+        SNAKE_JNI("nativeClearIoRules", "()V", &jni_clear),
+        SNAKE_JNI("nativeIoRuleCount", "()I", &jni_rule_count),
+        SNAKE_JNI("nativeInstallHooks", "()Z", &jni_install_hooks),
+        SNAKE_JNI("nativeSetCallback", "(Ljava/lang/Object;)V", &jni_set_callback),
 };
 
 }  // namespace

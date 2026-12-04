@@ -87,18 +87,21 @@ class DaemonService : Service() {
 
     /** Foreground holder for API 34+, where each start type needs its own service. */
     class DaemonInnerService : Service() {
+        private val channelId = "com.snake.engine.daemon.inner"
+        private val notificationId = 10002
+
         override fun onBind(intent: Intent?): IBinder? = null
 
         override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
             val manager = getSystemService(NotificationManager::class.java)
             manager?.createNotificationChannel(
-                NotificationChannel(INNER_CHANNEL_ID, "Snake Engine Inner", NotificationManager.IMPORTANCE_MIN)
+                NotificationChannel(channelId, "Snake Engine Inner", NotificationManager.IMPORTANCE_MIN)
             )
-            val notification = Notification.Builder(this, INNER_CHANNEL_ID)
+            val notification = Notification.Builder(this, channelId)
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
                 .setContentTitle("Snake Engine")
                 .build()
-            startForeground(INNER_NOTIFICATION_ID, notification)
+            startForeground(notificationId, notification)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -107,9 +110,7 @@ class DaemonService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "com.snake.engine.daemon"
-        private const val INNER_CHANNEL_ID = "com.snake.engine.daemon.inner"
         private const val NOTIFICATION_ID = 10001
-        private const val INNER_NOTIFICATION_ID = 10002
         private const val REQUEST_CODE = 1001
         private const val ALARM_INTERVAL_MS = 15 * 60 * 1000L
 

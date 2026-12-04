@@ -59,8 +59,6 @@ object EngineServer {
             }
         }
 
-        override fun queryLocalInterface(descriptor: String?): android.os.IInterface? = null
-
         companion object {
             const val CODE_PING = IBinder.FIRST_CALL_TRANSACTION
             const val DESCRIPTOR = "com.snake.engine.PING"

@@ -76,7 +76,7 @@ bool installInline(void* target, void* replacement, void** original, char* error
     auto* trampoline = static_cast<uint8_t*>(
         mmap(nullptr, kTrampolineSize, PROT_READ | PROT_WRITE | PROT_EXEC,
              MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
-    if (trampoline == MAP_FAILED) {
+    if (reinterpret_cast<void*>(trampoline) == MAP_FAILED) {
         snprintf(error, errorLen, "mmap trampoline failed");
         return false;
     }

@@ -27,8 +27,6 @@ class ClientBinder(val config: ClientConfig) : Binder() {
         else -> super.onTransact(code, data, reply, flags)
     }
 
-    override fun queryLocalInterface(descriptor: String?): android.os.IInterface? = null
-
     override fun toString(): String = "ClientBinder(${config.packageName}@${config.slotId})"
 
     companion object {

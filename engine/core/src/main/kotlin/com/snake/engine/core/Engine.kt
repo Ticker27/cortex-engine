@@ -64,14 +64,17 @@ object Engine : IEngine {
     fun install(context: Context) {
         if (installed) return
 
-        appContext = context.applicationContext
-        processName = resolveProcessName(context.applicationContext)
+        // In Application.attachBaseContext the application context is still null,
+        // so keep the context we were handed and upgrade it later.
+        val app = context.applicationContext ?: context
+        appContext = app
+        processName = resolveProcessName(app)
         role = roleOf(processName)
 
         Native.init(Build.VERSION.SDK_INT)
 
         when (role) {
-            EngineRole.SERVER -> EngineServer.start(context.applicationContext)
+            EngineRole.SERVER -> EngineServer.start(app)
             EngineRole.CLIENT -> ClientBootstrap.awaitAttach()
             EngineRole.MAIN -> Unit
         }
