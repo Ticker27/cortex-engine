@@ -55,6 +55,30 @@ int hook_openat(int dirfd, const char* pathname, int flags, ...) {
     return orig_openat != nullptr ? orig_openat(dirfd, pathname, flags, mode) : -1;
 }
 
+static int (*orig_open)(const char*, int, ...) = nullptr;
+
+/**
+ * libcore's FileOutputStream calls open(2), not openat(2). bionic's open() is a
+ * separate wrapper, so hooking openat alone leaves every Java file write
+ * untouched — which is exactly what the device log showed.
+ */
+int hook_open(const char* pathname, int flags, ...) {
+    mode_t mode = 0;
+    if (pathname == nullptr) return -1;
+    if ((flags & O_CREAT) != 0 || (flags & O_TMPFILE) != 0) {
+        va_list ap;
+        va_start(ap, flags);
+        mode = static_cast<mode_t>(va_arg(ap, int));
+        va_end(ap);
+    }
+    if (cortex::io::denied(pathname, static_cast<int>(getuid()))) {
+        errno = EACCES;
+        return -1;
+    }
+    const std::string translated = translateForCurrentUid(pathname);
+    return static_cast<int>(syscall(__NR_openat, AT_FDCWD, translated.c_str(), flags, mode));
+}
+
 int hook_faccessat(int dirfd, const char* pathname, int mode, int flags) {
     if (pathname == nullptr) return -1;
 
@@ -149,6 +173,10 @@ jint jni_rule_count(JNIEnv*, jclass) { return static_cast<jint>(cortex::io::size
 jboolean jni_install_hooks(JNIEnv*, jclass) {
     bool ok = installOne("openat", reinterpret_cast<void*>(&hook_openat),
                          reinterpret_cast<void**>(&orig_openat));
+    ok |= installOne("open", reinterpret_cast<void*>(&hook_open),
+                     reinterpret_cast<void**>(&orig_open));
+    ok |= installOne("open64", reinterpret_cast<void*>(&hook_open),
+                     reinterpret_cast<void**>(&orig_open));
     ok |= installOne("faccessat", reinterpret_cast<void*>(&hook_faccessat),
                      reinterpret_cast<void**>(&orig_faccessat));
     ok |= installOne("mkdirat", reinterpret_cast<void*>(&hook_mkdirat),
