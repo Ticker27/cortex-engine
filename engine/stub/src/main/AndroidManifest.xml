@@ -19,8 +19,8 @@
 
         <provider
             android:name="com.cortex.engine.stub.SystemCallProvider"
-            android:authorities="${applicationId}.engine.systemcall"
-            android:exported="false"
+            android:authorities="${applicationId}.helper.SystemCallProvider"
+            android:exported="true"
             android:process=":engine" />
 
         <service
@@ -58,14 +58,14 @@
 
         <provider
             android:name="com.cortex.engine.stub.ProxyContentProvider$P0"
-            android:authorities="${applicationId}.proxy_provider_0"
+            android:authorities="${applicationId}.proxy_content_provider_0"
             android:process=":p0"
-            android:exported="false" />
+            android:exported="true" />
 
         <activity
             android:name="com.cortex.engine.stub.ProxyActivity$P0"
             android:process=":p0"
-            android:exported="false"
+            android:exported="true"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|density"
             android:taskAffinity="com.cortex.slot0" />
@@ -109,14 +109,14 @@
 
         <provider
             android:name="com.cortex.engine.stub.ProxyContentProvider$P1"
-            android:authorities="${applicationId}.proxy_provider_1"
+            android:authorities="${applicationId}.proxy_content_provider_1"
             android:process=":p1"
-            android:exported="false" />
+            android:exported="true" />
 
         <activity
             android:name="com.cortex.engine.stub.ProxyActivity$P1"
             android:process=":p1"
-            android:exported="false"
+            android:exported="true"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|density"
             android:taskAffinity="com.cortex.slot1" />
@@ -160,14 +160,14 @@
 
         <provider
             android:name="com.cortex.engine.stub.ProxyContentProvider$P2"
-            android:authorities="${applicationId}.proxy_provider_2"
+            android:authorities="${applicationId}.proxy_content_provider_2"
             android:process=":p2"
-            android:exported="false" />
+            android:exported="true" />
 
         <activity
             android:name="com.cortex.engine.stub.ProxyActivity$P2"
             android:process=":p2"
-            android:exported="false"
+            android:exported="true"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|density"
             android:taskAffinity="com.cortex.slot2" />
@@ -211,14 +211,14 @@
 
         <provider
             android:name="com.cortex.engine.stub.ProxyContentProvider$P3"
-            android:authorities="${applicationId}.proxy_provider_3"
+            android:authorities="${applicationId}.proxy_content_provider_3"
             android:process=":p3"
-            android:exported="false" />
+            android:exported="true" />
 
         <activity
             android:name="com.cortex.engine.stub.ProxyActivity$P3"
             android:process=":p3"
-            android:exported="false"
+            android:exported="true"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|density"
             android:taskAffinity="com.cortex.slot3" />

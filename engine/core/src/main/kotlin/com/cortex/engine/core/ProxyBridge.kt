@@ -68,13 +68,10 @@ object ProxyBridge {
     // --- providers ----------------------------------------------------------
 
     fun onProviderCall(providerSlotId: Int, method: String, arg: String?, extras: Bundle?): Bundle? {
+        // Reference protocol: exactly one method per provider family. Anything
+        // else falls through to ContentProvider#call, which returns null.
         return when (method) {
-            EngineContract.METHOD_ATTACH -> handleAttach(providerSlotId, extras)
-            EngineContract.METHOD_PING -> EngineBundles.bundleOf(
-                EngineContract.KEY_RESULT_CODE to EngineContract.RESULT_OK,
-                "process" to Engine.processName,
-                "role" to Engine.role.name,
-            )
+            EngineContract.METHOD_INIT_PROCESS -> handleAttach(providerSlotId, extras)
             else -> null
         }
     }
@@ -83,33 +80,30 @@ object ProxyBridge {
         extras?.classLoader = ClientConfig::class.java.classLoader
         val raw = extras?.getParcelable(EngineContract.KEY_CLIENT_CONFIG) as? ClientConfig
         if (raw == null) {
-            Log.e(TAG, "attach without config")
-            return errorBundle(EngineContract.RESULT_BAD_REQUEST)
+            Log.e(TAG, "init_process without config")
+            return null
         }
         if (!raw.isValid()) {
-            Log.e(TAG, "attach version mismatch: ${raw.contractVersion}")
-            return errorBundle(EngineContract.RESULT_VERSION_MISMATCH)
+            Log.e(TAG, "init_process version mismatch: ${raw.contractVersion}")
+            return null
         }
         if (raw.slotId != providerSlotId) {
             Log.e(TAG, "slot mismatch: provider=$providerSlotId config=${raw.slotId}")
-            return errorBundle(EngineContract.RESULT_BAD_REQUEST)
+            return null
         }
 
         val result = Engine.onClientAttached(raw)
         if (result != EngineContract.RESULT_OK) {
-            Log.e(TAG, "attach rejected for ${raw.packageName}: result=$result")
-            return errorBundle(result)
+            Log.e(TAG, "init_process rejected for ${raw.packageName}: result=$result")
+            return null
         }
-        Log.i(TAG, "attached ${raw.packageName} to slot ${raw.slotId}")
+        Log.i(TAG, "init_process ${raw.packageName} -> slot ${raw.slotId}")
 
-        return EngineBundles.bundleOf(
-            EngineContract.KEY_RESULT_CODE to EngineContract.RESULT_OK,
-            EngineContract.KEY_CLIENT_BINDER to ClientBinder(raw),
-        )
+        // Reference reply shape: one key, one binder. No result code on the wire.
+        return Bundle().apply {
+            putBinder(EngineContract.KEY_CLIENT_BINDER, ClientBinder(raw))
+        }
     }
-
-    private fun errorBundle(code: Int): Bundle =
-        EngineBundles.bundleOf(EngineContract.KEY_RESULT_CODE to code)
 
     // --- receivers ----------------------------------------------------------
 

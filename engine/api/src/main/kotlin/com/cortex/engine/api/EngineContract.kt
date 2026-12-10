@@ -9,36 +9,65 @@ package com.cortex.engine.api
  */
 object EngineContract {
 
-    /** Bumped whenever a key name or payload layout changes. */
+    /**
+     * Contract identity. Kept at 2: the prototype wire strings below are the
+     * compatibility target, not a new schema generation.
+     */
     const val VERSION: Int = 2
 
-    /** Provider method: attach a freshly spawned client process to the engine. */
-    const val METHOD_ATTACH: String = "engine.v1.attach"
+    // ---------------------------------------------------------------------
+    // Prototype wire protocol (recovered from the reference 2.2.6 build).
+    // Method names and Bundle keys are byte-identical to the reference; only
+    // the package name differs, and every key below is written with that in
+    // mind. Do not "improve" these strings: they are the contract.
+    // ---------------------------------------------------------------------
 
-    /** Provider method: resolve a service binder by name. */
-    const val METHOD_RESOLVE: String = "engine.v1.resolve"
+    /** Slot provider method: initialise the client process. */
+    const val METHOD_INIT_PROCESS: String = "_Engine_|_init_process_"
 
-    /** Provider method: handshake / liveness probe. */
-    const val METHOD_PING: String = "engine.v1.ping"
+    /** Server provider method: hand out a service binder by name. */
+    const val METHOD_SERVER: String = "VM"
+
+    /** Slot request key: the client config Parcelable. */
+    const val KEY_CLIENT_CONFIG: String = "SnakeEngine_client_config"
+
+    /** Slot reply key: the client binder. */
+    const val KEY_CLIENT_BINDER: String = "_Engine_|_client_"
+
+    /** Server request key: requested service name. */
+    const val KEY_SERVER_NAME: String = "_S_|_server_name_"
+
+    /** Server reply key: the resolved binder. */
+    const val KEY_SERVER_BINDER: String = "_S_|_server_"
+
+    // Legacy aliases kept so in-process diagnostics keep compiling. They are
+    // NOT used on the wire any more.
+    const val METHOD_ATTACH: String = METHOD_INIT_PROCESS
+    const val METHOD_RESOLVE: String = METHOD_SERVER
+    const val KEY_SERVICE_NAME: String = KEY_SERVER_NAME
+    const val KEY_SERVICE_BINDER: String = KEY_SERVER_BINDER
 
     const val KEY_CONTRACT_VERSION: String = "engine.contract.version"
-    const val KEY_CLIENT_CONFIG: String = "engine.v1.client_config"
-    const val KEY_CLIENT_BINDER: String = "engine.v1.client_binder"
-    const val KEY_SERVICE_NAME: String = "engine.v1.service_name"
-    const val KEY_SERVICE_BINDER: String = "engine.v1.service_binder"
     const val KEY_RESULT_CODE: String = "engine.v1.result_code"
 
     /**
-     * Authority suffix of the per-slot provider that receives the attach payload.
-     * Prefixed with the host applicationId so the engine can coexist with any
-     * other app that used the same scheme (the reference app does).
+     * Slot provider authority suffix. Matches the reference scheme
+     * `%s.proxy_content_provider_%d`; only the host package differs.
      */
-    const val PROXY_AUTHORITY_SUFFIX: String = ".proxy_provider_"
+    const val PROXY_AUTHORITY_SUFFIX: String = ".proxy_content_provider_"
 
     fun proxyAuthority(hostPackage: String, slot: Int): String =
         hostPackage + PROXY_AUTHORITY_SUFFIX + slot
 
-    const val SYSTEM_CALL_AUTHORITY_SUFFIX: String = ".engine.systemcall"
+    /**
+     * Server provider authority. The reference uses the provider's own class
+     * name as the authority, so the Cortex equivalent is the same shape with
+     * the Cortex package: `<pkg>.helper.SystemCallProvider`.
+     */
+    const val SYSTEM_CALL_AUTHORITY_SUFFIX: String = ".helper.SystemCallProvider"
+
+    fun systemCallAuthority(hostPackage: String): String =
+        hostPackage + SYSTEM_CALL_AUTHORITY_SUFFIX
 
     /** Intent extras handed to a stub activity by [GuestLauncher]. */
     const val EXTRA_GUEST_CLASS: String = "engine.extra.guest_class"

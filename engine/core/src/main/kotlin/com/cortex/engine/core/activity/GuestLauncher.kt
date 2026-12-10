@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.IBinder
 import com.cortex.engine.core.EngineLog
 import com.cortex.engine.api.EngineContract
 import com.cortex.engine.core.ClientConfig
@@ -121,6 +122,15 @@ object GuestLauncher {
 
     data class LaunchResult(val started: Boolean, val reason: String? = null)
 
+    /**
+     * Client binder returned by the slot under `_Engine_|_client_`, exactly as
+     * the reference build does. Last successful slot wins; null means the slot
+     * process has not been initialised in this host process.
+     */
+    @Volatile
+    var clientBinder: IBinder? = null
+        private set
+
     fun stubClassFor(slotId: Int): String = "$STUB_PACKAGE.ProxyActivity\$P$slotId"
 
     fun authorityFor(context: Context, slotId: Int): String =
@@ -187,12 +197,21 @@ object GuestLauncher {
         val uri = Uri.parse("content://${authorityFor(context, slotId)}")
 
         return try {
-            val reply = context.contentResolver.call(uri, EngineContract.METHOD_ATTACH, null, bundle)
-            val code = reply?.getInt(EngineContract.KEY_RESULT_CODE, -1) ?: -1
-            EngineLog.i(TAG, "attach slot $slotId -> code=$code")
-            code == EngineContract.RESULT_OK
+            val reply = context.contentResolver.call(uri, EngineContract.METHOD_INIT_PROCESS, null, bundle)
+            // Reference shape: the slot replies with a client binder under
+            // "_Engine_|_client_". Absence of that binder is the only failure
+            // signal on this wire.
+            val binder = reply?.getBinder(EngineContract.KEY_CLIENT_BINDER)
+            if (binder != null) {
+                clientBinder = binder
+                EngineLog.i(TAG, "init_process slot $slotId -> client binder ${binder.javaClass.simpleName}")
+                true
+            } else {
+                EngineLog.e(TAG, "init_process slot $slotId rejected (no client binder)")
+                false
+            }
         } catch (t: Throwable) {
-            EngineLog.e(TAG, "attach threw", t)
+            EngineLog.e(TAG, "init_process threw", t)
             false
         }
     }

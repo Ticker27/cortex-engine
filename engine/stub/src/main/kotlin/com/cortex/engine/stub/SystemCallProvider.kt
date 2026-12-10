@@ -28,35 +28,28 @@ class SystemCallProvider : ContentProvider() {
     }
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
-        if (method != EngineContract.METHOD_RESOLVE) {
+        // Reference server protocol: method "VM", request key "_S_|_server_name_",
+        // reply key "_S_|_server_". Unparceling needs the caller's classloader.
+        if (method != EngineContract.METHOD_SERVER) {
             return super.call(method, arg, extras)
         }
-        if (!EngineBundles.isCompatible(extras)) {
-            return EngineBundles.bundleOf(
-                EngineContract.KEY_RESULT_CODE to EngineContract.RESULT_VERSION_MISMATCH
-            )
+        if (extras != null) {
+            extras.classLoader = javaClass.classLoader
         }
 
-        val name = extras?.getString(EngineContract.KEY_SERVICE_NAME)
+        val name = extras?.getString(EngineContract.KEY_SERVER_NAME)
             ?: arg
-            ?: return EngineBundles.bundleOf(
-                EngineContract.KEY_RESULT_CODE to EngineContract.RESULT_BAD_REQUEST
-            )
+            ?: return null
 
         val binder = Engine.registry.resolve(name)
-        Log.d(tag, "resolve $name -> ${binder != null}")
-
+        Log.d(tag, "VM $name -> ${binder != null}")
         if (binder == null) {
-            return EngineBundles.bundleOf(
-                EngineContract.KEY_RESULT_CODE to EngineContract.RESULT_SERVICE_NOT_FOUND
-            )
+            return null
         }
 
-        return EngineBundles.bundleOf(
-            EngineContract.KEY_RESULT_CODE to EngineContract.RESULT_OK,
-            EngineContract.KEY_SERVICE_NAME to name,
-            EngineContract.KEY_SERVICE_BINDER to binder,
-        )
+        return Bundle().apply {
+            putBinder(EngineContract.KEY_SERVER_BINDER, binder)
+        }
     }
 
     override fun query(

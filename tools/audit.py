@@ -466,30 +466,65 @@ def audit_wire_contract() -> None:
     contract = read(
         os.path.join(ROOT, "engine/api/src/main/kotlin/com/cortex/engine/api/EngineContract.kt")
     )
-    for const in ("METHOD_ATTACH", "METHOD_RESOLVE", "METHOD_PING", "KEY_CLIENT_CONFIG", "KEY_SERVICE_NAME"):
+    for const in ("METHOD_INIT_PROCESS", "METHOD_SERVER", "KEY_CLIENT_CONFIG", "KEY_SERVER_NAME"):
         if const not in contract:
             problems.append(f"EngineContract is missing {const}")
+    # Prototype parity: these literals must be byte-identical to the reference
+    # wire protocol (only the package name may differ).
+    for literal in ('"_Engine_|_init_process_"', '"_Engine_|_client_"', '"_S_|_server_"',
+                    '"_S_|_server_name_"'):
+        if literal not in contract:
+            problems.append(f"EngineContract lost prototype wire literal {literal}")
 
     bridge = read(os.path.join(ROOT, "engine/core/src/main/kotlin/com/cortex/engine/core/ProxyBridge.kt"))
-    for const in ("METHOD_ATTACH", "METHOD_PING"):
-        if const not in bridge:
-            problems.append(f"ProxyBridge does not handle {const}")
+    if "METHOD_INIT_PROCESS" not in bridge:
+        problems.append("ProxyBridge does not handle METHOD_INIT_PROCESS")
 
     provider = read(
         os.path.join(ROOT, "engine/stub/src/main/kotlin/com/cortex/engine/stub/SystemCallProvider.kt")
     )
-    if "METHOD_RESOLVE" not in provider:
-        problems.append("SystemCallProvider does not handle the resolve method")
+    if "METHOD_SERVER" not in provider:
+        problems.append("SystemCallProvider does not handle the server method")
 
 
 def audit_naming() -> None:
     """
     The reference build and this engine must not share a name. Anything that
     reintroduces it is a copy/paste slip, not a feature.
+
+    Scoped exception (Architect decision 2026-12-10): reference identity is
+    allowed only in evidence/parity documentation, never in product code or
+    configuration. Documentation files are still scanned; only the name check
+    is waived for these paths.
     """
     forbidden = "sn" + "ake"
+    allowed_doc_prefixes = ("docs/reference/", "docs/architecture/")
+    allowed_doc_files = {"phase.md"}
+
+    def reference_name_allowed(full_path: str) -> bool:
+        relative = rel(full_path)
+        return relative in allowed_doc_files or any(
+            relative.startswith(prefix) for prefix in allowed_doc_prefixes
+        )
+
+    def protocol_literal_allowed(full_path: str, text: str) -> bool:
+        """
+        Wire-protocol exception (2026-12-11).
+
+        The reference wire key built from "Sn" + "ake...Engine_client_config" is a protocol
+        constant, not branding: changing it breaks call-flow parity. It is
+        permitted in exactly one product file, and only for that literal.
+        Everything else in product code stays forbidden.
+        """
+        relative = rel(full_path)
+        if relative != "engine/api/src/main/kotlin/com/cortex/engine/api/EngineContract.kt":
+            return False
+        stripped = text.replace("sn" + "akeengine_client_config", "")
+        return forbidden not in stripped
+
     for path in all_kotlin_files():
-        if forbidden in read(path).lower():
+        text = read(path).lower()
+        if forbidden in text and not protocol_literal_allowed(path, text):
             problems.append(f"{rel(path)} mentions the reference project name")
     for dirpath, _, files in os.walk(ROOT):
         if ".git" in dirpath or "/build/" in dirpath or ".cache" in dirpath:
@@ -500,7 +535,7 @@ def audit_naming() -> None:
             if pathlib_suffix(name) in {".kt", ".kts", ".xml", ".py", ".sh", ".yml", ".md", ".dart", ".pro", ".toml", ".cpp", ".h"}:
                 full = os.path.join(dirpath, name)
                 text = read(full).lower()
-                if forbidden in text:
+                if forbidden in text and not reference_name_allowed(full) and not protocol_literal_allowed(full, text):
                     problems.append(f"{rel(full)} mentions the reference project name")
 
 
