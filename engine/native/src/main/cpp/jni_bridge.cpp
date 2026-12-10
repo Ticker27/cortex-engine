@@ -75,6 +75,16 @@ int hook_open(const char* pathname, int flags, ...) {
     return static_cast<int>(syscall(__NR_openat, AT_FDCWD, translated.c_str(), flags, mode));
 }
 
+/**
+ * Android app seccomp policy denies faccessat2 (arm64 syscall 439) with a
+ * fatal SIGSYS, not with errno=ENOSYS, so a failed call can never fall back:
+ * the slot process dies in RenderThread before guest code runs. The only safe
+ * path is the three-argument faccessat syscall (48), which every app profile
+ * allows because bionic itself relies on it.
+ *
+ * That syscall cannot carry AT_EACCESS / AT_SYMLINK_NOFOLLOW. Flag-bearing
+ * callers get ENOSYS instead of a silent semantic downgrade.
+ */
 int hook_faccessat(int dirfd, const char* pathname, int mode, int flags) {
     if (pathname == nullptr) { errno = EFAULT; return -1; }
     if (cortex::io::denied(pathname, static_cast<int>(getuid()))) {
@@ -83,19 +93,11 @@ int hook_faccessat(int dirfd, const char* pathname, int mode, int flags) {
     }
 
     const std::string translated = translateForCurrentUid(pathname);
-#if defined(__NR_faccessat2)
-    const long result = syscall(__NR_faccessat2, dirfd, translated.c_str(), mode, flags);
-    if (result == -1 && errno == ENOSYS && flags == 0) {
-        return static_cast<int>(syscall(__NR_faccessat, dirfd, translated.c_str(), mode));
-    }
-    return static_cast<int>(result);
-#else
     if (flags != 0) {
         errno = ENOSYS;
         return -1;
     }
     return static_cast<int>(syscall(__NR_faccessat, dirfd, translated.c_str(), mode));
-#endif
 }
 
 int hook_mkdirat(int dirfd, const char* pathname, mode_t mode) {
