@@ -14,7 +14,7 @@ import com.cortex.engine.core.storage.RootLayout
 object ClientBootstrap {
 
     private const val TAG = "Cortex.ClientBootstrap"
-    private const val EXPECTED_RULE_COUNT = 5
+    private const val EXPECTED_RULE_COUNT = 6
 
     @Volatile
     var attached: Boolean = false
@@ -42,12 +42,12 @@ object ClientBootstrap {
 
         synchronized(this) {
             if (attached) {
-                return if (sameConfig(attachedConfig, config)) {
-                    EngineContract.RESULT_OK
-                } else {
-                    EngineLog.e(TAG, "reject second attach with different guest identity: $config")
-                    EngineContract.RESULT_ATTACH_REJECTED
-                }
+                if (sameConfig(attachedConfig, config)) return EngineContract.RESULT_OK
+                // Reference behaviour: `_Engine_|_init_process_` simply adopts the
+                // new client config (P2(cfg)). A slot therefore serves one guest
+                // at a time and can be handed to another app without a process
+                // restart; the previous guest's rules are dropped first.
+                return reattach(config)
             }
 
             if (!Native.init(android.os.Build.VERSION.SDK_INT)) {
@@ -81,6 +81,32 @@ object ClientBootstrap {
                 EngineLog.e(TAG, "attach failed for ${config.packageName}", t)
                 rejectAttach(EngineContract.RESULT_ATTACH_REJECTED)
             }
+        }
+    }
+
+    /**
+     * Hands an already-attached slot to a different guest.
+     *
+     * Hooks and the instrumentation wrapper are process-wide and stay in place;
+     * only the tenant-scoped path rules and the identity change.
+     */
+    private fun reattach(config: ClientConfig): Int {
+        return try {
+            val previous = attachedConfig?.packageName
+            Engine.io.clear()
+            installGuestPathRules(config)
+            if (Engine.io.size() != EXPECTED_RULE_COUNT) {
+                EngineLog.e(TAG, "reattach produced ${Engine.io.size()}/$EXPECTED_RULE_COUNT rules")
+                return EngineContract.RESULT_HOOKS_UNAVAILABLE
+            }
+            publishProcIdentity(config)
+            Engine.clientConfig = config
+            attachedConfig = config
+            EngineLog.i(TAG, "reattached slot ${config.slotId}: $previous -> ${config.packageName}")
+            EngineContract.RESULT_OK
+        } catch (t: Throwable) {
+            EngineLog.e(TAG, "reattach failed for ${config.packageName}", t)
+            EngineContract.RESULT_ATTACH_REJECTED
         }
     }
 
@@ -155,6 +181,14 @@ object ClientBootstrap {
             com.cortex.engine.core.storage.RootLayout.guestAppDir(config.packageName),
             appDir.absolutePath
         )
+        // `data/app/<pkg>/base.apk` is not materialised: map the file itself to
+        // the real installed APK, which is what the reference serves.
+        if (config.sourceDir.isNotEmpty()) {
+            Engine.io.addRule(
+                com.cortex.engine.core.storage.RootLayout.guestApk(config.packageName),
+                config.sourceDir
+            )
+        }
         EngineLog.i(TAG, "rules installed: ${Engine.io.size()} (guest=${config.packageName})")
     }
 

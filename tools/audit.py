@@ -389,8 +389,11 @@ def audit_b3() -> None:
         problems.append("AppInstaller must import apps from the device, not from assets")
     if "installBundled" in installer:
         problems.append("AppInstaller must not ship a bundled apk (the reference engine reads installed apps)")
-    if "setReadOnly" not in installer:
-        problems.append("AppInstaller must freeze the guest apk; ART rejects a writable dex")
+    # Reference parity: no APK copy inside the engine tree. Either the installer
+    # freezes a staged copy, or it serves the platform's installed APK directly.
+    served_from_platform = "sourceDir" in installer or "resolveInstalledApk" in installer
+    if "setReadOnly" not in installer and not served_from_platform:
+        problems.append("AppInstaller must serve a read-only apk (staged+freeze, or the installed sourceDir)")
 
     loaders = read(os.path.join(core, "apps/GuestClassLoaders.kt"))
     if "setReadOnly" not in loaders:

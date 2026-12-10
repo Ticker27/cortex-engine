@@ -34,7 +34,13 @@ object GuestContext {
 
     private val resourceCache = ConcurrentHashMap<String, Resources>()
 
-    fun wrap(activity: Activity, apkPath: String, packageName: String, dataDir: String): Boolean {
+    fun wrap(
+        activity: Activity,
+        apkPath: String,
+        packageName: String,
+        dataDir: String,
+        libDir: String = "",
+    ): Boolean {
         if (apkPath.isEmpty()) {
             EngineLog.w(TAG, "no apk path, keeping host context")
             return false
@@ -47,7 +53,7 @@ object GuestContext {
 
         val loader = runCatching {
             com.cortex.engine.core.apps.GuestClassLoaders
-                .loaderFor(null, apkPath, dataDir, "$dataDir/lib")
+                .loaderFor(null, apkPath, dataDir, libDir.ifEmpty { "$dataDir/lib" })
         }.onFailure { EngineLog.e(TAG, "guest loader failed", it) }.getOrNull()
 
         val wrapper = GuestContextWrapper(
@@ -56,6 +62,8 @@ object GuestContext {
             guestResources = resources,
             guestLoader = loader ?: activity.classLoader,
             guestDataDir = dataDir,
+            guestApkPath = apkPath,
+            guestLibDir = libDir,
         )
 
         return attachBase(activity, wrapper, packageName)
@@ -161,13 +169,24 @@ private class GuestContextWrapper(
     private val guestResources: Resources,
     private val guestLoader: ClassLoader,
     private val guestDataDir: String,
+    private val guestApkPath: String,
+    private val guestLibDir: String,
 ) : ContextWrapper(base) {
 
     private val guestAppInfo: ApplicationInfo by lazy {
         ApplicationInfo().apply {
             packageName = guestPackage
-            sourceDir = guestDataDir
+            // A guest ApplicationInfo must point at the APK, not at the data dir:
+            // ClassLoader and System.loadLibrary both derive from these fields.
+            sourceDir = guestApkPath
+            publicSourceDir = guestApkPath
             dataDir = guestDataDir
+            nativeLibraryDir = guestLibDir
+            if (guestLibDir.isNotEmpty()) {
+                // Split/native-library arrays are queried by some SDKs; keep them
+                // consistent with the single extracted directory.
+                splitSourceDirs = null
+            }
         }
     }
 

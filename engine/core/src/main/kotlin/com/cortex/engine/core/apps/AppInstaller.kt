@@ -39,12 +39,19 @@ object AppInstaller {
 
         RootLayout.prepare(context)
         val appDir = RootLayout.appDir(context, packageName).apply { mkdirs() }
-        val target = RootLayout.apk(context, packageName)
+
+        // The reference engine does not copy the APK into its own tree: its
+        // `data/app/<pkg>/` holds only `package.conf` (plus an empty `lib/`) and
+        // the guest is served from the real installed APK. Copying 174 MB per
+        // import wastes space and desynchronises the guest from the platform.
+        val realApk = resolveInstalledApk(context, packageName)
+            ?: return Result.failure("package not installed: $packageName")
+        val realLib = resolveInstalledLib(context, packageName)
 
         return try {
-            stageApk(apk, target)
+            // Keep the directory shape (empty lib/) for layout parity; no files.
+            RootLayout.appLib(context, packageName).apply { mkdirs() }
 
-            val libs = extractNativeLibs(apk, RootLayout.appLib(context, packageName))
             val uid = UidConfig.assign(context, packageName, 0)
 
             val userData = RootLayout.userData(context, packageName, 0)
@@ -63,20 +70,19 @@ object AppInstaller {
                 label = info.applicationInfo?.let { applicationLabel(context, it, apk) } ?: packageName,
                 versionCode = info.longVersionCode,
                 versionName = info.versionName ?: "0",
-                apkPath = target.absolutePath,
+                apkPath = realApk,
                 dataDir = userData.absolutePath,
-                libDir = RootLayout.appLib(context, packageName).absolutePath,
+                libDir = realLib,
                 activities = info.activities?.map { it.name } ?: emptyList(),
                 userId = 0,
                 appId = uid.appId,
             )
 
-            writePackageConf(context, app)
             PackageRepository.upsert(context, app)
             EngineLog.i(
                 TAG,
-                "installed ${app.packageName} uid=${app.uidLabel} libs=$libs " +
-                    "apk=${target.length()}B data=${userData.absolutePath}",
+                "installed ${app.packageName} uid=${app.uidLabel} " +
+                    "apk=$realApk lib=$realLib data=${userData.absolutePath}",
             )
             Result(true, app)
         } catch (t: Throwable) {
@@ -96,69 +102,14 @@ object AppInstaller {
         return install(context, File(source))
     }
 
-    /**
-     * Copy next to the target, freeze it, rename into place.
-     *
-     * ART rejects a writable dex on API 34+, and a plain overwrite fails once the
-     * previous copy is read-only — both are handled here.
-     */
-    private fun stageApk(source: File, target: File) {
-        target.parentFile?.mkdirs()
-        val staged = File(target.parentFile, target.name + ".tmp")
-        staged.delete()
-        source.inputStream().use { input ->
-            staged.outputStream().use { output -> input.copyTo(output, DEFAULT_BUFFER_SIZE) }
-        }
-        val bytes = staged.length()
-        if (!staged.setReadOnly()) EngineLog.w(TAG, "cannot freeze ${staged.absolutePath}")
-        if (!staged.renameTo(target)) {
-            target.delete()
-            if (!staged.renameTo(target)) error("cannot replace ${target.absolutePath}")
-        }
-        EngineLog.i(TAG, "staged $bytes bytes -> ${target.absolutePath}")
-    }
+    private fun resolveInstalledApk(context: Context, packageName: String): String? = runCatching {
+        context.packageManager.getApplicationInfo(packageName, 0).sourceDir
+    }.getOrNull()
 
-    /** Extracts `lib/<abi>/name.so` so the guest loader gets a real native lib dir. */
-    private fun extractNativeLibs(apk: File, libRoot: File): Int {
-        libRoot.mkdirs()
-        var count = 0
-        runCatching {
-            ZipFile(apk).use { zip ->
-                zip.entries().asSequence()
-                    .filter { it.name.startsWith("lib/") && it.name.endsWith(".so") }
-                    .forEach { entry ->
-                        val parts = entry.name.split('/')
-                        if (parts.size < 3) return@forEach
-                        val abi = parts[1]
-                        if (abi != "arm64-v8a") return@forEach
-                        val out = File(File(libRoot, abi), parts.last())
-                        out.parentFile?.mkdirs()
-                        zip.getInputStream(entry).use { input ->
-                            out.outputStream().use { output -> input.copyTo(output, DEFAULT_BUFFER_SIZE) }
-                        }
-                        out.setReadOnly()
-                        count++
-                    }
-            }
-        }.onFailure { EngineLog.w(TAG, "native lib extraction failed", it) }
-        return count
-    }
-
-    private fun writePackageConf(context: Context, app: InstalledApp) {
-        RootLayout.packageConf(context, app.packageName).writeText(
-            buildString {
-                appendLine("package=${app.packageName}")
-                appendLine("label=${app.label}")
-                appendLine("versionCode=${app.versionCode}")
-                appendLine("versionName=${app.versionName}")
-                appendLine("appId=${app.appId}")
-                appendLine("userId=${app.userId}")
-                appendLine("apk=${app.guestApkPath}")
-                appendLine("data=${app.guestDataDir}")
-                app.activities.forEach { appendLine("activity=$it") }
-            }
-        )
-    }
+    private fun resolveInstalledLib(context: Context, packageName: String): String = runCatching {
+        val info = context.packageManager.getApplicationInfo(packageName, 0)
+        info.nativeLibraryDir ?: ""
+    }.getOrDefault("")
 
     private fun readArchiveInfo(context: Context, apk: File): PackageInfo? = runCatching {
         context.packageManager.getPackageArchiveInfo(apk.absolutePath, FLAGS)
