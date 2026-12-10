@@ -58,15 +58,15 @@ object ClientBootstrap {
                 installGuestPathRules(config)
                 if (Engine.io.size() != EXPECTED_RULE_COUNT) {
                     EngineLog.e(TAG, "incomplete IO rule set: ${Engine.io.size()}/$EXPECTED_RULE_COUNT")
-                    return EngineContract.RESULT_HOOKS_UNAVAILABLE
+                    return rejectAttach(EngineContract.RESULT_HOOKS_UNAVAILABLE)
                 }
                 if (!Native.installHooks()) {
                     EngineLog.e(TAG, "required native hooks incomplete; refusing guest attach")
-                    return EngineContract.RESULT_HOOKS_UNAVAILABLE
+                    return rejectAttach(EngineContract.RESULT_HOOKS_UNAVAILABLE)
                 }
                 if (!ActivityThreadPatcher.install()) {
                     EngineLog.e(TAG, "ActivityThread instrumentation unavailable; refusing guest attach")
-                    return EngineContract.RESULT_INSTRUMENTATION_UNAVAILABLE
+                    return rejectAttach(EngineContract.RESULT_INSTRUMENTATION_UNAVAILABLE)
                 }
 
                 Engine.clientConfig = config
@@ -76,9 +76,22 @@ object ClientBootstrap {
                 EngineContract.RESULT_OK
             } catch (t: Throwable) {
                 EngineLog.e(TAG, "attach failed for ${config.packageName}", t)
-                EngineContract.RESULT_ATTACH_REJECTED
+                rejectAttach(EngineContract.RESULT_ATTACH_REJECTED)
             }
         }
+    }
+
+    /**
+     * A rejected attach must not leave tenant rules or a partially installed
+     * instrumentation wrapper behind. Native hooks may remain patched, but
+     * with an empty policy table they cannot redirect paths for a rejected guest.
+     */
+    private fun rejectAttach(result: Int): Int {
+        runCatching { Engine.io.clear() }
+            .onFailure { EngineLog.e(TAG, "failed to clear rules after rejected attach", it) }
+        runCatching { ActivityThreadPatcher.restore() }
+            .onFailure { EngineLog.e(TAG, "failed to restore instrumentation after rejected attach", it) }
+        return result
     }
 
     private fun sameConfig(left: ClientConfig?, right: ClientConfig): Boolean {
