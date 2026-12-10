@@ -4,7 +4,7 @@ import android.content.Context
 import java.io.File
 
 /**
- * The three `root/system/*.conf` files, written in the reference engine's
+ * The three files under `root/system/` (uid, user, shared-user), written in the reference engine's
  * binary layout.
  *
  * Observed bytes on the reference device (2.2.6):
