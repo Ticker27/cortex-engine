@@ -507,24 +507,8 @@ def audit_naming() -> None:
             relative.startswith(prefix) for prefix in allowed_doc_prefixes
         )
 
-    def protocol_literal_allowed(full_path: str, text: str) -> bool:
-        """
-        Wire-protocol exception (2026-12-11).
-
-        The reference wire key built from "Sn" + "ake...Engine_client_config" is a protocol
-        constant, not branding: changing it breaks call-flow parity. It is
-        permitted in exactly one product file, and only for that literal.
-        Everything else in product code stays forbidden.
-        """
-        relative = rel(full_path)
-        if relative != "engine/api/src/main/kotlin/com/cortex/engine/api/EngineContract.kt":
-            return False
-        stripped = text.replace("sn" + "akeengine_client_config", "")
-        return forbidden not in stripped
-
     for path in all_kotlin_files():
-        text = read(path).lower()
-        if forbidden in text and not protocol_literal_allowed(path, text):
+        if forbidden in read(path).lower():
             problems.append(f"{rel(path)} mentions the reference project name")
     for dirpath, _, files in os.walk(ROOT):
         if ".git" in dirpath or "/build/" in dirpath or ".cache" in dirpath:
@@ -535,7 +519,7 @@ def audit_naming() -> None:
             if pathlib_suffix(name) in {".kt", ".kts", ".xml", ".py", ".sh", ".yml", ".md", ".dart", ".pro", ".toml", ".cpp", ".h"}:
                 full = os.path.join(dirpath, name)
                 text = read(full).lower()
-                if forbidden in text and not reference_name_allowed(full) and not protocol_literal_allowed(full, text):
+                if forbidden in text and not reference_name_allowed(full):
                     problems.append(f"{rel(full)} mentions the reference project name")
 
 

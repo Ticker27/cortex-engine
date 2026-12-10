@@ -29,7 +29,7 @@ object EngineContract {
     const val METHOD_SERVER: String = "VM"
 
     /** Slot request key: the client config Parcelable. */
-    const val KEY_CLIENT_CONFIG: String = "SnakeEngine_client_config"
+    const val KEY_CLIENT_CONFIG: String = "CortexEngine_client_config"
 
     /** Slot reply key: the client binder. */
     const val KEY_CLIENT_BINDER: String = "_Engine_|_client_"
