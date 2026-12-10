@@ -32,8 +32,24 @@ object SystemConf {
     }
 
     private fun writeIfMissing(target: File, values: List<Int>) {
-        if (target.exists() && target.length() > 0) return
+        if (target.exists() && target.length() > 0) {
+            // Legacy Cortex builds wrote these as text ("appId|pkg|user"). A
+            // binary record is always a multiple of 4 bytes and contains no '|'
+            // or newline, so any other shape is migrated in place.
+            val bytes = runCatching { target.readBytes() }.getOrDefault(ByteArray(0))
+            val looksBinary = bytes.isNotEmpty() && bytes.size % 4 == 0 &&
+                bytes.none { it == '|'.code.toByte() || it == '\n'.code.toByte() }
+            if (looksBinary) return
+            EngineLogLite.log("migrating legacy text ${target.name} to binary")
+        }
         PrototypeConf.writeInts(target, values)
+    }
+
+    /** Keeps this file free of an EngineLog dependency cycle. */
+    private object EngineLogLite {
+        fun log(message: String) {
+            runCatching { android.util.Log.i("Cortex.SystemConf", message) }
+        }
     }
 
     /** Diagnostics: the ints currently on disk, for the status screen. */
