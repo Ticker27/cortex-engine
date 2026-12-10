@@ -116,7 +116,7 @@ object GuestContext {
         return null
     }
 
-    private fun resourcesFor(apkPath: String): Resources? =
+    internal fun resourcesFor(apkPath: String): Resources? =
         resourceCache[apkPath] ?: buildResources(apkPath)?.also { resourceCache[apkPath] = it }
 
     /**

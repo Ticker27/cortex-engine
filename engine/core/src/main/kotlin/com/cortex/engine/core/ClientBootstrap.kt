@@ -3,6 +3,7 @@ package com.cortex.engine.core
 import com.cortex.engine.api.EngineContract
 import com.cortex.engine.api.EngineRole
 import com.cortex.engine.core.activity.ActivityThreadPatcher
+import com.cortex.engine.core.activity.GuestApplication
 import com.cortex.engine.core.storage.RootLayout
 
 /**
@@ -71,6 +72,7 @@ object ClientBootstrap {
                 }
 
                 publishProcIdentity(config)
+                GuestApplication.install(Engine.context, config)
 
                 Engine.clientConfig = config
                 attachedConfig = config
