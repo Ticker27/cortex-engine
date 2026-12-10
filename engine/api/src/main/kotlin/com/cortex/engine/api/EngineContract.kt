@@ -52,6 +52,10 @@ object EngineContract {
     const val RESULT_VERSION_MISMATCH: Int = 1
     const val RESULT_SERVICE_NOT_FOUND: Int = 2
     const val RESULT_BAD_REQUEST: Int = 3
+    const val RESULT_ATTACH_REJECTED: Int = 4
+    const val RESULT_NATIVE_UNAVAILABLE: Int = 5
+    const val RESULT_HOOKS_UNAVAILABLE: Int = 6
+    const val RESULT_INSTRUMENTATION_UNAVAILABLE: Int = 7
 }
 
 /** Canonical service names. Adding one requires no AIDL change. */

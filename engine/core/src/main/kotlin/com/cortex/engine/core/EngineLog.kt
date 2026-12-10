@@ -6,6 +6,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.cortex.engine.core.storage.RootLayout
 
 /**
  * Engine log: ring buffer in memory, mirrored to a file, readable from the UI.
@@ -25,9 +26,28 @@ object EngineLog {
     @Volatile
     private var sink: File? = null
 
-    fun install(context: Context) {
-        val dir = File(context.filesDir, "virtual/logs").apply { mkdirs() }
-        sink = File(dir, "engine.log")
+    private val sinkLock = Any()
+
+    /** Installs a process-specific sink outside every legacy migration tree. */
+    fun install(context: Context, processName: String) {
+        val safeName = processName.replace(Regex("[^A-Za-z0-9_.-]"), "_").ifBlank { "main" }
+        val fileName = "engine-$safeName.log"
+        sink = try {
+            createSink(File(RootLayout.system(context), "logs"), fileName)
+        } catch (primary: Throwable) {
+            Log.w("Cortex.EngineLog", "primary log path unavailable; using filesDir fallback", primary)
+            runCatching { createSink(File(context.filesDir, "logs"), fileName) }
+                .onFailure { Log.w("Cortex.EngineLog", "file log unavailable; using ring buffer and logcat", it) }
+                .getOrNull()
+        }
+    }
+
+    private fun createSink(directory: File, fileName: String): File {
+        if (!directory.exists() && !directory.mkdirs() && !directory.isDirectory) {
+            error("cannot create log directory: ${directory.absolutePath}")
+        }
+        check(directory.isDirectory) { "log path is not a directory: ${directory.absolutePath}" }
+        return File(directory, fileName)
     }
 
     fun d(tag: String, message: String, error: Throwable? = null) = record(tag, 'D', message, error)
@@ -50,12 +70,12 @@ object EngineLog {
         }
 
         val file = sink ?: return
-        runCatching {
-            if (file.length() > FILE_LIMIT_BYTES) file.delete()
-            file.appendText(line + "\n")
-            if (error != null) {
-                file.appendText(Log.getStackTraceString(error) + "\n")
-            }
+        synchronized(sinkLock) {
+            runCatching {
+                if (file.length() > FILE_LIMIT_BYTES) file.delete()
+                file.appendText(line + "\n")
+                if (error != null) file.appendText(Log.getStackTraceString(error) + "\n")
+            }.onFailure { Log.w("Cortex.EngineLog", "file log write failed", it) }
         }
     }
 
@@ -66,7 +86,7 @@ object EngineLog {
 
     fun clear() {
         synchronized(ring) { ring.clear() }
-        sink?.delete()
+        synchronized(sinkLock) { sink?.delete() }
     }
 
     fun file(): File? = sink

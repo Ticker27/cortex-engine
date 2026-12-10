@@ -67,9 +67,9 @@ object ProxyBridge {
 
     // --- providers ----------------------------------------------------------
 
-    fun onProviderCall(method: String, arg: String?, extras: Bundle?): Bundle? {
+    fun onProviderCall(providerSlotId: Int, method: String, arg: String?, extras: Bundle?): Bundle? {
         return when (method) {
-            EngineContract.METHOD_ATTACH -> handleAttach(extras)
+            EngineContract.METHOD_ATTACH -> handleAttach(providerSlotId, extras)
             EngineContract.METHOD_PING -> EngineBundles.bundleOf(
                 EngineContract.KEY_RESULT_CODE to EngineContract.RESULT_OK,
                 "process" to Engine.processName,
@@ -79,7 +79,7 @@ object ProxyBridge {
         }
     }
 
-    private fun handleAttach(extras: Bundle?): Bundle? {
+    private fun handleAttach(providerSlotId: Int, extras: Bundle?): Bundle? {
         extras?.classLoader = ClientConfig::class.java.classLoader
         val raw = extras?.getParcelable(EngineContract.KEY_CLIENT_CONFIG) as? ClientConfig
         if (raw == null) {
@@ -90,8 +90,16 @@ object ProxyBridge {
             Log.e(TAG, "attach version mismatch: ${raw.contractVersion}")
             return errorBundle(EngineContract.RESULT_VERSION_MISMATCH)
         }
+        if (raw.slotId != providerSlotId) {
+            Log.e(TAG, "slot mismatch: provider=$providerSlotId config=${raw.slotId}")
+            return errorBundle(EngineContract.RESULT_BAD_REQUEST)
+        }
 
-        Engine.onClientAttached(raw)
+        val result = Engine.onClientAttached(raw)
+        if (result != EngineContract.RESULT_OK) {
+            Log.e(TAG, "attach rejected for ${raw.packageName}: result=$result")
+            return errorBundle(result)
+        }
         Log.i(TAG, "attached ${raw.packageName} to slot ${raw.slotId}")
 
         return EngineBundles.bundleOf(

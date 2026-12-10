@@ -17,6 +17,14 @@ bool uidMatches(const Rule& rule, int uid) {
     return rule.uid == -1 || rule.uid == uid;
 }
 
+bool matchesRecursivePrefix(const std::string& path, const std::string& prefix) {
+    if (path == prefix) return true;
+    if (path.size() <= prefix.size() || path.compare(0, prefix.size(), prefix) != 0) {
+        return false;
+    }
+    return prefix.back() == '/' || path[prefix.size()] == '/';
+}
+
 const Rule* findLongest(const std::string& path, int uid, std::string* matchedPrefix) {
     const Rule* best = nullptr;
     size_t bestLen = 0;
@@ -25,7 +33,7 @@ const Rule* findLongest(const std::string& path, int uid, std::string* matchedPr
         if (!uidMatches(rule, uid)) continue;
 
         const bool recursive = (rule.flags & kRecursive) != 0;
-        const bool hit = recursive ? path.compare(0, rule.from.size(), rule.from) == 0
+        const bool hit = recursive ? matchesRecursivePrefix(path, rule.from)
                                    : path == rule.from;
         if (!hit) continue;
 
@@ -41,7 +49,7 @@ const Rule* findLongest(const std::string& path, int uid, std::string* matchedPr
 }  // namespace
 
 void add(const char* from, const char* to, int uid, int flags) {
-    if (from == nullptr || to == nullptr || from[0] != '/') {
+    if (from == nullptr || to == nullptr || from[0] != '/' || to[0] != '/') {
         LOGE("io rule rejected: %s -> %s", from ? from : "(null)", to ? to : "(null)");
         return;
     }

@@ -19,4 +19,7 @@ bool installInline(void* target, void* replacement, void** original, char* error
 /** True when [target] already carries the patch emitted by installInline. */
 bool isPatched(const void* target);
 
+/** True only when the existing absolute branch targets [replacement]. */
+bool isPatched(const void* target, const void* replacement);
+
 }  // namespace cortex::hook

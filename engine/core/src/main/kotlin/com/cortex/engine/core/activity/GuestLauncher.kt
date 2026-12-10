@@ -165,9 +165,13 @@ object GuestLauncher {
      * only way to hand over state before the first activity exists.
      */
     fun attach(context: Context, slotId: Int, app: InstalledApp): Boolean {
+        if (slotId !in 0 until Engine.SLOT_COUNT) {
+            EngineLog.e(TAG, "invalid slot id: $slotId")
+            return false
+        }
         val config = ClientConfig(
             packageName = app.packageName,
-            processName = ":p$slotId",
+            processName = "${context.packageName}:p$slotId",
             slotId = slotId,
             userId = app.userId,
             appId = app.appId,

@@ -57,11 +57,17 @@ class IoPolicyImpl : IIoPolicy {
      * on exact equality, which keeps a redirect of `/sdcard` from swallowing
      * `/sdcard2` — the bug that shipped in the reference implementation.
      */
+    private fun matchesPathPrefix(path: String, prefix: String): Boolean {
+        if (path == prefix) return true
+        if (!path.startsWith(prefix)) return false
+        return prefix.endsWith("/") || path.getOrNull(prefix.length) == '/'
+    }
+
     private fun match(path: String): Pair<String, Rule>? {
         var best: Pair<String, Rule>? = null
         for ((from, rule) in rules) {
             val recursive = rule.flags and IIoPolicy.FLAG_RECURSIVE != 0
-            val hit = if (recursive) path.startsWith(from) else path == from
+            val hit = if (recursive) matchesPathPrefix(path, from) else path == from
             if (!hit) continue
             if (best == null || from.length > best.first.length) best = from to rule
         }
