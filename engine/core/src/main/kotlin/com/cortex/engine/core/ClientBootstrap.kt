@@ -1,93 +1,138 @@
 package com.cortex.engine.core
 
-import com.cortex.engine.core.EngineLog
 import com.cortex.engine.api.EngineContract
+import com.cortex.engine.api.EngineRole
 import com.cortex.engine.core.activity.ActivityThreadPatcher
 
 /**
  * Client-side half of the attach handshake.
  *
- * The server spawns the slot process by starting a stub component; the stub
- * provider then calls [Engine.onClientAttached] with a [ClientConfig]. Only
- * after that may the process run guest code — and only after that is the
- * ActivityThread instrumentation swapped in.
+ * A guest process is not considered attached until its process/slot identity,
+ * native policy hooks, and ActivityThread instrumentation have all succeeded.
  */
 object ClientBootstrap {
 
     private const val TAG = "Cortex.ClientBootstrap"
+    private const val EXPECTED_RULE_COUNT = 5
 
     @Volatile
     var attached: Boolean = false
         private set
 
-    /** Called from `Application.attachBaseContext` in a CLIENT process. */
+    @Volatile
+    private var attachedConfig: ClientConfig? = null
+
+    /** Called from Application.attachBaseContext in a CLIENT process. */
     fun awaitAttach() {
         EngineLog.i(TAG, "process ${Engine.processName} waiting for attach")
     }
 
-    fun attach(config: ClientConfig) {
-        if (!config.isValid()) {
-            EngineLog.e(TAG, "attach rejected: contract mismatch ($config)")
-            return
+    /** Returns RESULT_OK only when the complete attach path is ready. */
+    fun attach(config: ClientConfig): Int {
+        if (!config.isValid()) return EngineContract.RESULT_BAD_REQUEST
+        if (Engine.role != EngineRole.CLIENT ||
+            config.slotId !in 0 until Engine.SLOT_COUNT ||
+            config.processName != Engine.processName ||
+            Engine.processName != "${Engine.context.packageName}:p${config.slotId}"
+        ) {
+            EngineLog.e(TAG, "attach identity mismatch: process=${Engine.processName} config=$config")
+            return EngineContract.RESULT_ATTACH_REJECTED
         }
-        if (attached) {
-            EngineLog.w(TAG, "attach ignored: already attached to ${Engine.clientConfig?.packageName}")
-            return
-        }
 
-        Engine.clientConfig = config
-        attached = true
+        synchronized(this) {
+            if (attached) {
+                return if (sameConfig(attachedConfig, config)) {
+                    EngineContract.RESULT_OK
+                } else {
+                    EngineLog.e(TAG, "reject second attach with different guest identity: $config")
+                    EngineContract.RESULT_ATTACH_REJECTED
+                }
+            }
 
-        Native.init(android.os.Build.VERSION.SDK_INT)
-        installGuestPathRules(config)
-        val hooksInstalled = Native.installHooks()
-        EngineLog.i(TAG, "io hooks installed=$hooksInstalled rules=${Engine.io.size()}")
+            if (!Native.init(android.os.Build.VERSION.SDK_INT)) {
+                EngineLog.e(TAG, "native library unavailable; refusing guest attach")
+                return EngineContract.RESULT_NATIVE_UNAVAILABLE
+            }
 
-        // B2: own the Instrumentation before the first activity is launched.
-        val hooked = ActivityThreadPatcher.install()
-        EngineLog.i(TAG, "attached: $config (instrumentation=$hooked)")
+            return try {
+                installGuestPathRules(config)
+                if (Engine.io.size() != EXPECTED_RULE_COUNT) {
+                    EngineLog.e(TAG, "incomplete IO rule set: ${Engine.io.size()}/$EXPECTED_RULE_COUNT")
+                    return EngineContract.RESULT_HOOKS_UNAVAILABLE
+                }
+                if (!Native.installHooks()) {
+                    EngineLog.e(TAG, "required native hooks incomplete; refusing guest attach")
+                    return EngineContract.RESULT_HOOKS_UNAVAILABLE
+                }
+                if (!ActivityThreadPatcher.install()) {
+                    EngineLog.e(TAG, "ActivityThread instrumentation unavailable; refusing guest attach")
+                    return EngineContract.RESULT_INSTRUMENTATION_UNAVAILABLE
+                }
 
-        if (!hooked) {
-            EngineLog.e(TAG, "guest activity launch will not work in this process")
+                Engine.clientConfig = config
+                attachedConfig = config
+                attached = true
+                EngineLog.i(TAG, "attached: $config (ioRules=${Engine.io.size()}, hooks=complete)")
+                EngineContract.RESULT_OK
+            } catch (t: Throwable) {
+                EngineLog.e(TAG, "attach failed for ${config.packageName}", t)
+                EngineContract.RESULT_ATTACH_REJECTED
+            }
         }
     }
 
-    /**
-     * Guest-visible paths → engine paths.
-     *
-     * A guest sees the layout Android would give it (`/data/app/<pkg>`,
-     * `/data/user/0/<pkg>`); the real files live under the host's `root/` tree.
-     * These rules are what makes the shell transparent, and they are scoped to
-     * the slot's own package so two slots cannot reach each other.
-     */
+    private fun sameConfig(left: ClientConfig?, right: ClientConfig): Boolean {
+        if (left == null) return false
+        return left.packageName == right.packageName &&
+            left.processName == right.processName &&
+            left.slotId == right.slotId &&
+            left.userId == right.userId &&
+            left.appId == right.appId &&
+            left.flags == right.flags &&
+            left.dataDir == right.dataDir &&
+            left.sourceDir == right.sourceDir &&
+            left.nativeLibDir == right.nativeLibDir &&
+            left.guestApkPath == right.guestApkPath &&
+            left.guestDataDir == right.guestDataDir &&
+            left.contractVersion == right.contractVersion
+    }
+
+    /** Guest-visible paths → engine paths for this process's single guest. */
     private fun installGuestPathRules(config: ClientConfig) {
-        val appDir = Engine.context.let { com.cortex.engine.core.storage.RootLayout.appDir(it, config.packageName) }
+        val appDir = com.cortex.engine.core.storage.RootLayout.appDir(
+            Engine.context, config.packageName
+        )
         val userData = java.io.File(config.dataDir)
-        val userDe = com.cortex.engine.core.storage.RootLayout.userDe(Engine.context, config.packageName, config.userId)
-        val external = com.cortex.engine.core.storage.RootLayout.externalData(Engine.context, config.packageName, config.userId)
+        val userDe = com.cortex.engine.core.storage.RootLayout.userDe(
+            Engine.context, config.packageName, config.userId
+        )
+        val external = com.cortex.engine.core.storage.RootLayout.externalData(
+            Engine.context, config.packageName, config.userId
+        )
 
         Engine.io.addRule(config.guestDataDir, userData.absolutePath)
-        Engine.io.addRule(com.cortex.engine.core.storage.RootLayout.guestDataLegacy(config.packageName), userData.absolutePath)
+        Engine.io.addRule(
+            com.cortex.engine.core.storage.RootLayout.guestDataLegacy(config.packageName),
+            userData.absolutePath
+        )
         Engine.io.addRule(
             com.cortex.engine.core.storage.RootLayout.guestDataDe(config.packageName, config.userId),
-            userDe.absolutePath,
+            userDe.absolutePath
         )
         Engine.io.addRule(
             com.cortex.engine.core.storage.RootLayout.guestExternal(config.packageName, config.userId),
-            external.absolutePath,
+            external.absolutePath
         )
-        // The APK's own directory, not the file: a guest may look for the file
-        // and for siblings (split apks later).
         Engine.io.addRule(
             com.cortex.engine.core.storage.RootLayout.guestAppDir(config.packageName),
-            appDir.absolutePath,
+            appDir.absolutePath
         )
-
-        EngineLog.i(TAG, "rules: ${Engine.io.size()} (guestData=${config.guestDataDir} -> ${userData.absolutePath})")
+        EngineLog.i(TAG, "rules installed: ${Engine.io.size()} (guest=${config.packageName})")
     }
 
     internal fun reset() {
         attached = false
+        attachedConfig = null
         ActivityThreadPatcher.restore()
     }
 }

@@ -26,9 +26,6 @@ int g_sdk = 0;
 
 // --- libc hooks -------------------------------------------------------------
 
-int (*orig_openat)(int, const char*, int, mode_t) = nullptr;
-int (*orig_faccessat)(int, const char*, int, int) = nullptr;
-
 std::string translateForCurrentUid(const char* path) {
     if (path == nullptr) return {};
     return cortex::io::translate(path, static_cast<int>(getuid()));
@@ -52,10 +49,9 @@ int hook_openat(int dirfd, const char* pathname, int flags, ...) {
         const std::string translated = translateForCurrentUid(pathname);
         return static_cast<int>(syscall(__NR_openat, dirfd, translated.c_str(), flags, mode));
     }
-    return orig_openat != nullptr ? orig_openat(dirfd, pathname, flags, mode) : -1;
+    errno = EFAULT;
+    return -1;
 }
-
-static int (*orig_open)(const char*, int, ...) = nullptr;
 
 /**
  * libcore's FileOutputStream calls open(2), not openat(2). bionic's open() is a
@@ -64,7 +60,7 @@ static int (*orig_open)(const char*, int, ...) = nullptr;
  */
 int hook_open(const char* pathname, int flags, ...) {
     mode_t mode = 0;
-    if (pathname == nullptr) return -1;
+    if (pathname == nullptr) { errno = EFAULT; return -1; }
     if ((flags & O_CREAT) != 0 || (flags & O_TMPFILE) != 0) {
         va_list ap;
         va_start(ap, flags);
@@ -80,29 +76,44 @@ int hook_open(const char* pathname, int flags, ...) {
 }
 
 int hook_faccessat(int dirfd, const char* pathname, int mode, int flags) {
-    if (pathname == nullptr) return -1;
-
+    if (pathname == nullptr) { errno = EFAULT; return -1; }
     if (cortex::io::denied(pathname, static_cast<int>(getuid()))) {
         errno = EACCES;
         return -1;
     }
 
     const std::string translated = translateForCurrentUid(pathname);
-    return static_cast<int>(syscall(__NR_faccessat, dirfd, translated.c_str(), mode, flags));
+#if defined(__NR_faccessat2)
+    const long result = syscall(__NR_faccessat2, dirfd, translated.c_str(), mode, flags);
+    if (result == -1 && errno == ENOSYS && flags == 0) {
+        return static_cast<int>(syscall(__NR_faccessat, dirfd, translated.c_str(), mode));
+    }
+    return static_cast<int>(result);
+#else
+    if (flags != 0) {
+        errno = ENOSYS;
+        return -1;
+    }
+    return static_cast<int>(syscall(__NR_faccessat, dirfd, translated.c_str(), mode));
+#endif
 }
 
-static int (*orig_mkdirat)(int, const char*, mode_t) = nullptr;
-
 int hook_mkdirat(int dirfd, const char* pathname, mode_t mode) {
-    if (pathname == nullptr) return -1;
+    if (pathname == nullptr) { errno = EFAULT; return -1; }
+    if (cortex::io::denied(pathname, static_cast<int>(getuid()))) {
+        errno = EACCES;
+        return -1;
+    }
     const std::string translated = translateForCurrentUid(pathname);
     return static_cast<int>(syscall(__NR_mkdirat, dirfd, translated.c_str(), mode));
 }
 
-static int (*orig_statx)(int, const char*, int, unsigned int, void*) = nullptr;
-
 int hook_statx(int dirfd, const char* pathname, int flags, unsigned int mask, void* buf) {
-    if (pathname == nullptr) return -1;
+    if (pathname == nullptr) { errno = EFAULT; return -1; }
+    if (cortex::io::denied(pathname, static_cast<int>(getuid()))) {
+        errno = EACCES;
+        return -1;
+    }
     const std::string translated = translateForCurrentUid(pathname);
     return static_cast<int>(syscall(__NR_statx, dirfd, translated.c_str(), flags, mask, buf));
 }
@@ -115,18 +126,29 @@ void* resolve(const char* symbol) {
     return addr;
 }
 
-bool installOne(const char* symbol, void* replacement, void** original) {
-    void* target = resolve(symbol);
+bool installResolved(const char* symbol, void* target, void* replacement) {
     if (target == nullptr) {
         LOGW("symbol %s not found", symbol);
         return false;
     }
+    if (cortex::hook::isPatched(target, replacement)) {
+        LOGI("hook %s already installed", symbol);
+        return true;
+    }
+    if (cortex::hook::isPatched(target)) {
+        LOGE("hook %s is patched by an unexpected replacement", symbol);
+        return false;
+    }
     char error[160] = {0};
-    if (!cortex::hook::installInline(target, replacement, original, error, sizeof(error))) {
+    if (!cortex::hook::installInline(target, replacement, nullptr, error, sizeof(error))) {
         LOGE("hook %s failed: %s", symbol, error);
         return false;
     }
     return true;
+}
+
+bool installOne(const char* symbol, void* replacement) {
+    return installResolved(symbol, resolve(symbol), replacement);
 }
 
 // --- JNI --------------------------------------------------------------------
@@ -171,20 +193,31 @@ void jni_clear(JNIEnv*, jclass) { cortex::io::clear(); }
 jint jni_rule_count(JNIEnv*, jclass) { return static_cast<jint>(cortex::io::size()); }
 
 jboolean jni_install_hooks(JNIEnv*, jclass) {
-    bool ok = installOne("openat", reinterpret_cast<void*>(&hook_openat),
-                         reinterpret_cast<void**>(&orig_openat));
-    ok |= installOne("open", reinterpret_cast<void*>(&hook_open),
-                     reinterpret_cast<void**>(&orig_open));
-    ok |= installOne("open64", reinterpret_cast<void*>(&hook_open),
-                     reinterpret_cast<void**>(&orig_open));
-    ok |= installOne("faccessat", reinterpret_cast<void*>(&hook_faccessat),
-                     reinterpret_cast<void**>(&orig_faccessat));
-    ok |= installOne("mkdirat", reinterpret_cast<void*>(&hook_mkdirat),
-                     reinterpret_cast<void**>(&orig_mkdirat));
-    ok |= installOne("statx", reinterpret_cast<void*>(&hook_statx),
-                     reinterpret_cast<void**>(&orig_statx));
-    LOGI("installHooks: %s (sdk=%d)", ok ? "partial" : "none", g_sdk);
-    return ok ? JNI_TRUE : JNI_FALSE;
+    const auto openatHook = reinterpret_cast<void*>(&hook_openat);
+    const auto openHook = reinterpret_cast<void*>(&hook_open);
+    const auto faccessatHook = reinterpret_cast<void*>(&hook_faccessat);
+    const auto mkdiratHook = reinterpret_cast<void*>(&hook_mkdirat);
+    const auto statxHook = reinterpret_cast<void*>(&hook_statx);
+
+    const bool openatOk = installOne("openat", openatHook);
+    void* openTarget = resolve("open");
+    const bool openOk = installResolved("open", openTarget, openHook);
+
+    // On bionic, open64 may alias open. Do not patch the same entry point twice.
+    void* open64Target = resolve("open64");
+    const bool open64Ok = open64Target == nullptr || open64Target == openTarget ||
+        installResolved("open64", open64Target, openHook);
+
+    const bool faccessatOk = installOne("faccessat", faccessatHook);
+    const bool mkdiratOk = installOne("mkdirat", mkdiratHook);
+    const bool statxOk = installOne("statx", statxHook);
+
+    const bool complete = openatOk && openOk && open64Ok &&
+                          faccessatOk && mkdiratOk && statxOk;
+    LOGI("installHooks: %s (openat=%d open=%d open64=%d faccessat=%d mkdirat=%d statx=%d sdk=%d)",
+         complete ? "complete" : "incomplete",
+         openatOk, openOk, open64Ok, faccessatOk, mkdiratOk, statxOk, g_sdk);
+    return complete ? JNI_TRUE : JNI_FALSE;
 }
 
 void jni_set_callback(JNIEnv* env, jclass, jobject callback) {

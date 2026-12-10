@@ -22,7 +22,7 @@ abstract class ProxyContentProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? =
-        ProxyBridge.onProviderCall(method, arg, extras) ?: super.call(method, arg, extras)
+        ProxyBridge.onProviderCall(slotId, method, arg, extras) ?: super.call(method, arg, extras)
 
     override fun query(
         uri: Uri,

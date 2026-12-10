@@ -1,8 +1,8 @@
 package com.cortex.engine.core.storage
 
 import android.content.Context
-import com.cortex.engine.core.EngineLog
 import java.io.File
+import java.io.IOException
 import java.util.Locale
 
 /**
@@ -42,7 +42,7 @@ object RootLayout {
     fun proc(context: Context): File = File(root(context), "proc")
 
     fun procDir(context: Context, pid: Int): File =
-        File(proc(context), pid.toString()).apply { mkdirs() }
+        ensureDirectory(File(proc(context), pid.toString()))
 
     // --- packages ---------------------------------------------------------
 
@@ -96,30 +96,33 @@ object RootLayout {
     fun fakeLocationConf(context: Context): File = File(system(context), "fake-location.conf")
 
     /**
-     * One-time cleanup of layouts this engine used before the shell tree.
-     *
-     * Both are ours, not the guest's, so deleting them cannot lose an app's data
-     * that a current build would still read.
+     * Creates the canonical internal shell directories and fails loudly when
+     * the filesystem cannot provide them. Legacy directories are never deleted
+     * or recreated here.
      */
-    fun migrate(context: Context) {
-        val legacy = listOf(
-            File(context.filesDir, "virtual"),
-            File(root(context), "data/data"),   // path built with a duplicated "data"
-        )
-        legacy.filter { it.exists() }.forEach { dir ->
-            val removed = dir.deleteRecursively()
-            EngineLog.w("RootLayout", "migrate: removed ${dir.absolutePath} ok=$removed")
-        }
-    }
-
-    /** Creates every directory the engine expects before first use. */
     fun prepare(context: Context) {
         listOf(
-            root(context), system(context), data(context), cache(context), proc(context),
-            File(data(context), "data/app"),
+            root(context),
+            system(context),
+            data(context),
+            cache(context),
+            proc(context),
+            File(data(context), "app"),
             userRoot(context, 0),
-            externalRoot(context),
-        ).forEach { it.mkdirs() }
+        ).forEach(::ensureDirectory)
+    }
+
+    private fun ensureDirectory(directory: File): File {
+        if (directory.exists()) {
+            if (!directory.isDirectory) {
+                throw IOException("storage path is not a directory: ${directory.absolutePath}")
+            }
+            return directory
+        }
+        if (!directory.mkdirs() && !directory.isDirectory) {
+            throw IOException("cannot create storage directory: ${directory.absolutePath}")
+        }
+        return directory
     }
 
     /**

@@ -63,6 +63,14 @@ bool isPatched(const void* target) {
     return code != nullptr && code[0] == 0x58000051u && code[1] == 0xD61F0220u;
 }
 
+bool isPatched(const void* target, const void* replacement) {
+    if (!isPatched(target) || replacement == nullptr) return false;
+    uint64_t destination = 0;
+    const auto* bytes = static_cast<const uint8_t*>(target);
+    memcpy(&destination, bytes + 8, sizeof(destination));
+    return destination == reinterpret_cast<uintptr_t>(replacement);
+}
+
 /**
  * Copies the first 16 bytes into a trampoline, rewriting PC-relative
  * instructions so they compute the same addresses from their new location.

@@ -73,8 +73,10 @@ object Engine : IEngine {
         processName = resolveProcessName(app)
         role = roleOf(processName)
 
-        EngineLog.install(app)
-        com.cortex.engine.core.storage.RootLayout.migrate(app)
+        EngineLog.install(app, processName)
+        // Prepare the current layout only. Legacy trees remain untouched until a
+        // separately verified, crash-safe migration is implemented.
+        com.cortex.engine.core.storage.RootLayout.prepare(app)
         Native.init(Build.VERSION.SDK_INT)
 
         // Every process needs the index: the UI lists apps, the engine resolves
@@ -116,10 +118,8 @@ object Engine : IEngine {
         internal set
 
     /** Called by stub code once the server hands over the config. */
-    internal fun onClientAttached(config: ClientConfig) {
-        clientConfig = config
+    internal fun onClientAttached(config: ClientConfig): Int =
         ClientBootstrap.attach(config)
-    }
 
     internal fun reset() {
         installed = false
