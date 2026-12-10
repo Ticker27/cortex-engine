@@ -3,6 +3,7 @@ package com.cortex.engine.core
 import com.cortex.engine.api.EngineContract
 import com.cortex.engine.api.EngineRole
 import com.cortex.engine.core.activity.ActivityThreadPatcher
+import com.cortex.engine.core.storage.RootLayout
 
 /**
  * Client-side half of the attach handshake.
@@ -69,6 +70,8 @@ object ClientBootstrap {
                     return rejectAttach(EngineContract.RESULT_INSTRUMENTATION_UNAVAILABLE)
                 }
 
+                publishProcIdentity(config)
+
                 Engine.clientConfig = config
                 attachedConfig = config
                 attached = true
@@ -79,6 +82,18 @@ object ClientBootstrap {
                 rejectAttach(EngineContract.RESULT_ATTACH_REJECTED)
             }
         }
+    }
+
+    /**
+     * The reference engine exposes a per-slot `/proc/<pid>/cmdline` that reports
+     * the **guest** package, so guest code reading its own proc entry does not
+     * see the host. The same file is written here for the slot process.
+     */
+    private fun publishProcIdentity(config: ClientConfig) {
+        runCatching {
+            val dir = RootLayout.procDir(Engine.context, android.os.Process.myPid())
+            java.io.File(dir, "cmdline").writeText(config.packageName + "\u0000")
+        }.onFailure { EngineLog.w(TAG, "cannot publish proc identity", it) }
     }
 
     /**

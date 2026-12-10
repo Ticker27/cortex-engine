@@ -24,10 +24,13 @@ object UidConfig {
         fun uidLabel(): String = "u$userId" + "_a$appId"
     }
 
+    /** Outside `root/`: the reference keeps only the three binary conf files there. */
+    private fun mapFile(context: Context): File = File(context.filesDir, "engine/uid.map")
+
     @Synchronized
     fun load(context: Context) {
         entries.clear()
-        val file = RootLayout.uidConf(context)
+        val file = mapFile(context)
         if (!file.exists()) return
         file.readLines()
             .filter { it.isNotBlank() && !it.startsWith("#") }
@@ -60,7 +63,9 @@ object UidConfig {
     }
 
     private fun persist(context: Context) {
-        RootLayout.uidConf(context).writeText(
+        val file = mapFile(context)
+        file.parentFile?.mkdirs()
+        file.writeText(
             entries.values.joinToString("\n") { "${it.appId}|${it.packageName}|${it.userId}" } + "\n"
         )
     }

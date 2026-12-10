@@ -3,23 +3,23 @@ package com.cortex.engine.core.apps
 import android.content.Context
 import com.cortex.engine.core.EngineLog
 import com.cortex.engine.core.storage.RootLayout
+import com.cortex.engine.core.storage.SystemConf
 import com.cortex.engine.core.storage.UidConfig
 import com.cortex.engine.core.storage.UserConfig
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * Installed-app index (`root/system/packages.json`).
+ * Installed-app registry.
  *
- * The per-app `package.conf` under `root/data/app/<pkg>/` is the human-readable
- * mirror; this file is the one the engine reads at startup. Mutations are
- * serialized and the write is a rename, so a kill mid-install leaves the previous
- * index intact.
+ * The reference engine has **no** `packages.json`: each package carries its own
+ * serialized record at `root/data/app/<pkg>/package.conf`, and the installed set
+ * is whatever exists on disk. Cortex follows that model — [PackageConf] is the
+ * single source of truth, so a half-written index cannot disagree with the tree.
  */
 object PackageRepository {
 
     private const val TAG = "Cortex.Packages"
-    private const val FILE_NAME = "packages.json"
 
     private val lock = Any()
     private val apps = CopyOnWriteArrayList<InstalledApp>()
@@ -27,18 +27,16 @@ object PackageRepository {
     @Volatile
     private var loaded = false
 
-    private fun indexFile(context: Context): File =
-        File(RootLayout.system(context), FILE_NAME)
-
     fun load(context: Context) {
         if (loaded) return
         synchronized(lock) {
             if (loaded) return
             RootLayout.prepare(context)
+            SystemConf.ensure(context)
             UserConfig.load(context)
             UidConfig.load(context)
             apps.clear()
-            apps.addAll(InstalledApp.load(indexFile(context)))
+            apps.addAll(PackageConf.scanAll(context))
             loaded = true
             EngineLog.i(TAG, "loaded ${apps.size} app(s), users=${UserConfig.all().size}")
         }
@@ -54,16 +52,15 @@ object PackageRepository {
         synchronized(lock) {
             apps.removeAll { it.packageName == app.packageName }
             apps.add(app)
-            persist(context)
+            PackageConf.write(context, app)
         }
         EngineLog.i(TAG, "installed ${app.packageName} v${app.versionCode} (${app.activities.size} activities)")
     }
 
     fun remove(context: Context, packageName: String): Boolean {
         val removed = synchronized(lock) {
-            val hit = apps.removeAll { it.packageName == packageName }
-            if (hit) persist(context)
-            hit
+            apps.removeAll { it.packageName == packageName }
+            PackageConf.delete(context, packageName)
         }
         if (removed) {
             RootLayout.appDir(context, packageName).deleteRecursively()
@@ -72,10 +69,6 @@ object PackageRepository {
             EngineLog.i(TAG, "removed $packageName")
         }
         return removed
-    }
-
-    private fun persist(context: Context) {
-        InstalledApp.save(indexFile(context), apps.toList())
     }
 
     internal fun reset() {

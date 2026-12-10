@@ -32,14 +32,11 @@ object EngineLog {
     fun install(context: Context, processName: String) {
         val safeName = processName.replace(Regex("[^A-Za-z0-9_.-]"), "_").ifBlank { "main" }
         val fileName = "engine-$safeName.log"
-        sink = try {
-            createSink(File(RootLayout.system(context), "logs"), fileName)
-        } catch (primary: Throwable) {
-            Log.w("Cortex.EngineLog", "primary log path unavailable; using filesDir fallback", primary)
-            runCatching { createSink(File(context.filesDir, "logs"), fileName) }
-                .onFailure { Log.w("Cortex.EngineLog", "file log unavailable; using ring buffer and logcat", it) }
-                .getOrNull()
-        }
+        // Outside `root/`: the reference engine keeps its data tree free of log
+        // files (its only sink is logcat), so the log lives in filesDir instead.
+        sink = runCatching { createSink(File(context.filesDir, "logs"), fileName) }
+            .onFailure { Log.w("Cortex.EngineLog", "file log unavailable; using ring buffer and logcat", it) }
+            .getOrNull()
     }
 
     private fun createSink(directory: File, fileName: String): File {
