@@ -4,6 +4,7 @@ import com.cortex.engine.api.EngineContract
 import com.cortex.engine.api.EngineRole
 import com.cortex.engine.core.activity.ActivityThreadPatcher
 import com.cortex.engine.core.activity.GuestApplication
+import com.cortex.engine.core.activity.GuestNativeLibs
 import com.cortex.engine.core.storage.RootLayout
 
 /**
@@ -72,6 +73,9 @@ object ClientBootstrap {
                 }
 
                 publishProcIdentity(config)
+                // The reference process has the guest's libs mapped by the linker
+                // before its classes initialise; a virtual process must do it.
+                GuestNativeLibs.preload(Engine.context, config)
                 GuestApplication.install(Engine.context, config)
 
                 Engine.clientConfig = config
