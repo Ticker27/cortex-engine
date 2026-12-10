@@ -210,7 +210,13 @@ jboolean jni_install_hooks(JNIEnv*, jclass) {
 
     const bool faccessatOk = installOne("faccessat", faccessatHook);
     const bool mkdiratOk = installOne("mkdirat", mkdiratHook);
-    const bool statxOk = installOne("statx", statxHook);
+    void* statxTarget = resolve("statx");
+    // Bionic exposes the statx wrapper starting at Android R (API 30).
+    // On older supported releases the symbol is absent by design, so it is
+    // not part of that release's required hook surface.
+    const bool statxOk = statxTarget != nullptr
+        ? installResolved("statx", statxTarget, statxHook)
+        : g_sdk < 30;
 
     const bool complete = openatOk && openOk && open64Ok &&
                           faccessatOk && mkdiratOk && statxOk;
