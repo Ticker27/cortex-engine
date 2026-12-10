@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
+import android.os.IBinder
 import android.util.Log
 import com.cortex.engine.api.EngineContract
 import com.cortex.engine.core.Engine
@@ -41,7 +42,7 @@ class SystemCallProvider : ContentProvider() {
             ?: arg
             ?: return null
 
-        val binder = Engine.registry.resolve(name)
+        val binder = Engine.registry.resolve(name) as? IBinder
         Log.d(tag, "VM $name -> ${binder != null}")
         if (binder == null) {
             return null
