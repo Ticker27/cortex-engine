@@ -1,51 +1,72 @@
-# ความคืบหน้า VA-core — 11 ธ.ค. 2026
+# หยุดและประเมินโครงสร้าง — 11 ธ.ค. 2026 11:10
 
-## สถานะ: ยังไม่ boot 8 Ball Pool แต่บล็อกเกอร์เลื่อนลึกขึ้นชัดเจน
+## ยอมรับ: การแก้วนลูปเพราะโครงสร้างไม่ตรง
 
-### ทำเสร็จและยืนยันบนเครื่อง
+ที่ผมทำมา 5 รอบ (rule count → ApplicationInfo → provider order → GET_PROVIDERS → …)
+เป็นการปะทีละจุด ซึ่ง **ไม่มีทางบรรจบ** เพราะ Cortex ไม่มีชั้นสถาปัตยกรรมที่ VirtualApp มี
 
-| ขั้น | หลักฐาน |
-|---|---|
-| attach ผ่าน (เดิม reject) | `attached: ClientConfig(pkg=com.miniclip.eightballpool …) (ioRules=6, hooks=complete)` |
-| init_process คืน client binder | `init_process slot 0 -> client binder BinderProxy` |
-| guest ApplicationInfo swap (VA core) | `Cortex.GuestAppInfo: guest ApplicationInfo installed` |
-| Activity ของเกมถูกสร้าง | `guest activity instantiated: …EightBallPoolActivity` + `create …EightBallPoolActivity` |
-| import ไม่อ้าง path ปลอม | `apk=/data/app/.../base.apk lib=/data/app/.../lib/arm64` (platform จริง) |
+## หลักฐานว่าโครงสร้างไม่ตรง (ไม่ใช่การเดา)
 
-### บล็อกเกอร์ปัจจุบัน (แม่นและแคบ)
+### 1. ต้นแบบมี PMS ของตัวเอง — Cortex ไม่มี
 
-```
-FATAL EXCEPTION: com.cortex:p0
-java.lang.UnsatisfiedLinkError: No implementation found for
-  void qwerty.asdfgh.zxcvbn.lkjhgf()
-  at iOAjL0…nSHC76.<clinit>
-  at …EightBallPoolActivity.onCreate
-```
+ต้นแบบ: `root/data/app/com.miniclip.eightballpool/package.conf` = **193,000 bytes**
+ถอดได้เป็น `PackageInfo` เต็ม: activities 106+ (EightBallPool, Facebook Login, Unity ads…),
+providers (FirebaseInit, Vungle, Picasso…), services (Billing, MCFCM, FirebaseMessaging…),
+permissions, path จริงของ APK/lib/data, version 56.34.0
 
-**สาเหตุ:** คลาส `qwerty.asdfgh.zxcvbn` ถูก register natives ไว้ใน lib ของเกม
-แต่ **ไม่มีใครโหลด lib นั้น** เพราะในแอปจริง ตัวที่โหลดคือ **ContentProvider**
-(`androidx.startup` / FirebaseInitProvider / ตัวเกมเอง) ซึ่ง Android รัน *ก่อน*
-`Application.onCreate` — และ virtual process ของเรายัง **ไม่รัน provider ของ guest เลย**
+Cortex: `package.conf` 12 KB / 12 ฟิลด์ (activities + providers แบบ string แบน)
+**ไม่มี model ของ ActivityInfo/ProviderInfo/ServiceInfo/PermissionInfo/Signature**
 
-พิสูจน์ประกอบ: grep ทุก `.so` ในโฟลเดอร์ lib ของเกม **ไม่พบ** ทั้ง
-`Java_qwerty_asdfgh_zxcvbn_lkjhgf` และ `RegisterNatives` แบบ plaintext
-⇒ natives ถูก register ใน `JNI_OnLoad` แบบ obfuscate และ lib ต้องถูก `dlopen`
-ก่อนคลาสนั้นถูก init
+### 2. Cortex ยัง proxy PMS ของ *host* ไม่ได้เป็นเจ้าของฐานข้อมูล
 
-### ขั้นถัดไป (VA core ที่ยังขาด)
+`PackageManagerProxy` ที่ผมเขียน ตอบเฉพาะ `getPackageInfo/ApplicationInfo/ActivityInfo/checkPermission`
+ของแพ็กเกจตัวเองจาก `PackageInfo` ที่ parse จาก APK — ไม่มี:
+- `queryIntentActivities`, `resolveIntent`, `resolveService`
+- `getPackageInfo` สำหรับชื่อ package ที่เกมสร้างขึ้นเอง (split/alias)
+- permission/signature checks ที่เกมใช้ตรวจ integrity
+→ เกมที่พึ่ง PMS ตัวเองจะพังเสมอ ไม่ว่าจะเติมฟิลด์แค่ไหน
 
-1. **Provider lifecycle**: เก็บ providers ใน `package.conf` แล้วรัน
-   `ContentProvider.attachInfo()` + `onCreate()` ตามลำดับที่ PackageManager กำหนด
-   (นี่คือจุดที่โหลด native libs ของเกม)
-2. **Application lifecycle เต็ม**: `mInitialApplication` + `onCreate` ก่อน provider
-3. **AMS/PMS proxies**: ให้เกมเรียก `startActivity`/`getPackageInfo` ของตัวเองได้
+### 3. ไม่มี AMS ของตัวเอง
 
-### ปิดช่องที่ลองแล้วไม่ได้ผล (บันทึกไว้เพื่อไม่วนซ้ำ)
+`Instrumentation.execStartActivity` เป็น @hide → override ไม่ได้ (build fail แล้วรอบนี้)
+VirtualApp emulate AMS ด้วย `VActivityManagerService` + hook บน `ActivityThread.mH`
+Cortex ยังไม่มีทั้ง handler hook และ service registry ของ activity record
 
-- preload ทั้ง 20 lib เข้า process host → process ตาย (soname ชนกับ libc++ ของ engine)
-- แก้ `package.conf` ให้ชี้ platform lib ถูกต้อง → ดีขึ้น แต่ไม่พอ เพราะไม่มีใครเรียก load
+### 4. ไม่มี IO redirect ระดับ process
 
-### Git
+Cortex มี inline hook 6 ตัว (`open/openat/faccessat/mkdirat/statx`)
+VirtualApp hook ผ่าน `io_redirect` ครอบ `stat/lstat/access/readlink/execve/rename/unlink/inotify/…`
+เกม Unity อ่าน path จำนวนมากที่ hook 6 ตัวไม่ครอบ
 
-branch `feat/prototype-call-parity` — commit ล่าสุด `54bceba` (VA ApplicationInfo), build success,
-APK `c9bac55d…`, `audit: clean`, ไม่ merge main
+### 5. ไม่มี NativeLibraryHelper
+
+ต้นแบบมี `data/app/<pkg>/lib/` (โฟลเดอร์จริง) — Cortex เพิ่งเปลี่ยนไปอ้าง platform dir
+ซึ่งใช้ได้เฉพาะแอปที่ platform extract ให้แล้ว (extractNativeLibs=true)
+
+## แผนที่ถูกต้อง (โครงสร้าง ไม่ใช่การปะ)
+
+ต้องสร้าง 4 ชั้นนี้ตามลำดับ ก่อนแตะรายละเอียดปลีกย่อย:
+
+| # | ชั้น | ไฟล์ใหม่ (engine/core/…/va/) | เทียบ VirtualApp |
+|---|---|---|---|
+| 1 | **Package model + parser + DB** | `VPackage.kt`, `VPackageParser.kt`, `VPackageManagerService.kt`, `VPackageSetting.kt` | `VPackageManagerService` |
+| 2 | **PMS proxy ที่ตอบจาก DB เรา** | `VPackageManagerProxy.kt` (ทั้งหมด: query/resolve/permission/signature) | `VPackageManagerService` + `IPackageManager` hook |
+| 3 | **Activity/Service/Provider lifecycle + AMS** | `VActivityManagerService.kt`, `VActivityThreadHook.kt` (hook `mH`), `VInstrumentation` | `VActivityManagerService` |
+| 4 | **Native IO redirect + lib helper** | `NativeLibraryHelper.kt`, native `io_redirect.cpp` (แทน/ขยาย `jni_bridge.cpp`) | `NativeLibraryHelper`, `io_redirect` |
+
+ขนาดงานจริง: ~4,000–6,000 บรรทัด + native hook ใหม่ + test บนเครื่อง 15–25 รอบ build
+ไม่ใช่ 1–2 รอบ และควรทำเป็น Phase 1A-1…1A-4 แยกกันพร้อม exit criteria ต่อชั้น
+
+## สิ่งที่ยังใช้ได้ (ไม่ต้องรื้อ)
+
+- wire protocol (`VM`, `_Engine_|_init_process_`) ✅ ตรงต้นแบบ
+- `uid.conf` / `user.conf` / `shared-user.conf` ✅ byte-identical
+- `root/proc/<pid>/cmdline`, ไม่คัดลอก APK, slot/provider/activity components ✅
+- inline hook 6 ตัว + seccomp fix ✅ (ใช้ต่อในชั้น 4)
+
+## ต้องขอการตัดสินใจ
+
+1. อนุมัติทำ **ชั้น 1–2 (VPackageManagerService + proxy)** เป็นหน่วยงานแรก จบพร้อม test ก่อนไปชั้น 3
+2. หรือหยุดที่สถานะปัจจุบัน (wire/storage parity) แล้วปิดโครงงาน
+
+ผมจะไม่เริ่ม build loop อีกจนได้คำตอบข้อนี้
