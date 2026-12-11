@@ -1,0 +1,13 @@
+fixture root: /data/user/0/com.openminis.app/cache/audit-negative-dmzrquli
+--- audit_naming problems ---
+engine/app/src/main/kotlin/com/cortex/Bad.kt mentions the reference project name
+build.gradle.kts mentions the reference project name
+README.md mentions the reference project name
+engine/app/src/main/kotlin/com/cortex/Bad.kt mentions the reference project name
+engine/native/src/main/cpp/bad.cpp mentions the reference project name
+app/src/main/AndroidManifest.xml mentions the reference project name
+config/product.toml mentions the reference project name
+--- expectations ---
+rejected product/config/doc files: 6
+allowed scoped docs: 3
+PASS: scoped allowlist rejects product code/config and permits only scoped docs

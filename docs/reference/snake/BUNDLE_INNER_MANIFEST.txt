@@ -1,0 +1,19 @@
+bf3e7e405ea5ae8278fb2529c8305050946b4132963e10345a16da3543236757     61476  LINKAGE.md
+ad13bac47080be3d414038f561a481d04e2dbabdb1ff6db1013d1d9244bd1623      7542  VERIFICATION.txt
+60a78f44f0c3fee128718d96a608b67bb435bdc8109fea4a4afb563c1ebeed78    108428  blutter_build.log
+0a3d7c4c42b3eaf91432d5865369d8a1eb065b45b89b71b32898a550cfc9ec43      3698  fragments/F1_apk_inventory.txt
+3039f20f3eb585f7b63018a08c532dd166eed1d208ab444dba4ff50aa3968572      7411  fragments/F2_dex_natives.txt
+bbc7adabc75a0a092698435a28ca9f8a6633ad1313716754d73b759938196745     13061  fragments/F3_manifest.txt
+16800eac9daf430de184ed8b30ab919d74971d8ac348ec44a9dfcd80651946f1     13079  fragments/F4_libengine_jni.txt
+10ef94edcc8818b773b0dabc31fb97075a96cedf1a78cceeb72c3aa7884337db      2352  fragments/F4b_libengine_mytext.asm
+6ac7bf80f660c3ac74e997d0e965dbd777c1c55d516caadd3644af66248c198b     14089  fragments/F4c_libengine_JNI_OnLoad.asm
+da29e4f5c3bb98891c6148592884e9d1b38be0cf10cf4a4f6d1d4d8ddaeb6cb3      8261  fragments/F4d_libengine_regnatives_windows.asm
+2d0794b12025249f04df5c7896ce57f7d1c970a721220f3b6ae23f8d3d22de48      6466  fragments/F5_libapp_dart.txt
+6857d536f5d0c33cd16d1d25f1670c25a7d6c6fc50184092786f269f6b369fba      2466  fragments/F6_libflutter_version.txt
+ceec65d04bcb11eb3174651462adf474fb2c2212ec2470ac00ef2d16d51eedfe      5763  fragments/F7_ghidra_libengine.txt
+1ab4879a20cafbbdeb3d5a12b770c60ea24e8e087ae8b20ae8fad1e3d0ab333b     10944  fragments/F8_blutter_libapp.txt
+8c6746d966d177bfbb388a3eb08d41ef5420e398fd8d26ab75319352aba4d93c     87009  fragments/fragments.json
+07e937021cccf402074acbf1210c34cfa7ce361fb02e20f4c9fa3e83b67e415c     39429  links.csv
+bd8aea9a099ba80d5b6dd889b8b28d14e0705d60deb1574d87553b893746d7fd     81240  links.json
+
+CONTENT_DIGEST_SHA256  8c47e0d9b6b6c536579300f4a34e5be72da964bdc6e015966911f691bf09f7f9
