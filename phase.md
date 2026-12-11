@@ -1,96 +1,79 @@
-# STRUCTURAL BLUEPRINT — ต้นแบบ 2.2.6 → Cortex
+# โครงสร้างหลัก 1–5 — สถานะหลังพอร์ต (11 ธ.ค. 2026)
 
-สกัดจาก `SE_2.2.6.apk` (SHA-256 `f8476086…96d561`) ด้วย androguard + ARSC
-วันที่ 2026-12-11 · HEAD `998c9c5`
+HEAD `8c55e5d` · APK `8899c8b7…e779` · build CI `48715208240` success · `audit: clean`
 
-## 1. สิ่งที่ต้นแบบพรางชื่อ (ยืนยันแล้ว)
+## 1. FileProvider ×2 — ✅ พอร์ตและติดตั้งจริง
 
-| สิ่งที่พราง | หลักฐาน | Cortex |
-|---|---|---|
-| ชื่อไฟล์ resource | `res/-1.xml`, `res/0Z.png`, `res/0c.9.png` (642 XML, 886 entries) — resource obfuscation | ไม่ต้องพราง (ไม่กระทบ behavior) |
-| ชื่อ process ใน manifest | `android:process="@7F100041"` → `@string/engine_service_name` = **`:engine`** | **พอร์ตแล้ว**: `@string/engine_service_name` |
-| ชื่อ theme | `@7F11045F` → `style/base_theme`, `@7F110122` → `style/LaunchTheme` | **พอร์ตแล้ว**: `res/values/styles.xml` |
-| icon | `@7F0D0000` → `mipmap/ic_launcher` | Cortex ใช้ไอคอนตัวเอง |
-| method/class ใน dex | `qwerty.asdfgh.zxcvbn`, `iOAjL0…` (string encryption + RegisterNatives) | ไม่ต้องเลียนแบบชื่อ |
+`engine/stub/.../FileProviders.kt` — `BaseFileProvider` (abstract) + `AppFileProvider` + `HelperFileProvider`
+authority ตรงต้นแบบ: `<pkg>.fileprovider` และ `<pkg>.helper.FileProvider`, `grantUriPermissions`, ไม่ exported
 
-## 2. Manifest — ต้นแบบ 51 component
-
-### Activities 20
-| ต้นแบบ | attrs | Cortex |
-|---|---|---|
-| `com.Entry` | exported, theme=LaunchTheme, launchMode=singleTop, orientation=portrait, 1 filter | host `MainActivity` (module แยก) — ต้องใส่ theme/orientation ให้ตรง |
-| `helper.ProxyActivity` | exported | `stub.ProxyActivity` (base) ✅ |
-| `helper.ProxyActivity$Pn` | proc `:pn`, exported, **base_theme**, orientation=portrait(slot0), pip | ✅ P0–P3 |
-| `helper.ProxyActivity$Pn_L` | proc `:pn`, exported, **base_theme**, orientation=landscape, pip | ✅ P0_L–P3_L |
-| `helper.TransparentProxyActivity$Pn` | proc `:pn`, exported, `@android:Theme.Translucent.NoTitleBar`, pip | ✅ (เพิ่ม theme แล้ว) |
-| `helper.ProxyPendingActivity$Pn` | proc `:pn`, exported, Translucent, noHistory | ✅ (เพิ่ม theme แล้ว) |
-| `helper.InternalWebBrowser` | not exported, launchMode=singleTask, VIEW filter | **พอร์ตใหม่**: `stub.InternalWebBrowser` ✅ |
-| `gms.GoogleApiActivity` | — | ไม่พอร์ต (GMS — product decision) |
-
-### Services 17
-| ต้นแบบ | Cortex |
-|---|---|
-| `DaemonService` + `$DaemonInnerService` (proc `:engine`) | ✅ |
-| `ProxyService$P0..P3` (exported) | ✅ |
-| `ProxyJobService$P0..P3` (exported) | ✅ |
-| `ProxyVpnService` (BIND_VPN_SERVICE, filter) | ✅ |
-| Firebase/GMS/datatransport 4 ตัว | ไม่พอร์ต (optional) |
-
-### Providers 9
-| ต้นแบบ | Cortex |
-|---|---|
-| `SystemCallProvider` (exported, authority `<pkg>.helper.SystemCallProvider`) | ✅ |
-| `ProxyContentProvider$P0..P3` (exported, `<pkg>.proxy_content_provider_n`) | ✅ |
-| `androidx.core.content.FileProvider` (`<pkg>.fileprovider`) | **ยังไม่พอร์ต** |
-| `helper.FileProvider` (`<pkg>.helper.FileProvider`) | **ยังไม่พอร์ต** |
-| FirebaseInit / androidx-startup | Cortex มี androidx-startup จาก dependency เท่านั้น |
-
-### Receivers 5
-| ต้นแบบ | Cortex |
-|---|---|
-| `ProxyBroadcastReceiver` (proc `:engine`, exported, BOOT_COMPLETED + MY_PACKAGE_REPLACED) | ✅ |
-| Firebase / GMS / transport / profileinstaller | มีเฉพาะ profileinstaller (จาก dependency) |
-
-### Application
-| ต้นแบบ | Cortex |
-|---|---|
-| `com.snake.App`, label, **`extractNativeLibs=false`** | `com.cortex.HostApp` — ต้องตรวจ `extractNativeLibs` ให้ตรง |
-
-## 3. Assets / Flutter
-
-ต้นแบบ (`assets/flutter_assets/`):
-`AssetManifest.bin/.json`, `FontManifest.json`, `NOTICES.Z`, `shaders/ink_sparkle.frag`,
-`fonts/fa-{light-300,regular-400,solid-900}.woff`, `fonts/slick.ttf`,
-`assets/{discord,facebook,link,telegram,whatsapp}.svg`
-
-Cortex: Flutter host มี asset ของตัวเอง — **ยังไม่มี** ชุดนี้
-→ ต้องตัดสินว่าใช้ icon/ฟอนต์ของเราเองหรือพอร์ต (Font Awesome = OFL, `slick.ttf` เป็น proprietary)
-
-## 4. res/ ที่ Cortex สร้างใหม่ (พอร์ตแล้ว)
-
+ยืนยันบนเครื่อง:
 ```
-engine/stub/src/main/res/values/strings.xml   engine_service_name = ":engine", app_name
-engine/stub/src/main/res/values/styles.xml    base_theme / LaunchTheme / NormalTheme
+com.cortex/.engine.stub.AppFileProvider     authority com.cortex.fileprovider
+com.cortex/.engine.stub.HelperFileProvider  authority com.cortex.helper.FileProvider
 ```
 
-`base_theme` = Theme.Translucent.NoTitleBar + windowBackground black + fullscreen + no dim
-`LaunchTheme` = Theme.Light.NoTitleBar + black window (เหมือน Flutter host ปกติ)
+## 2. MainActivity attributes — ✅
 
-## 5. สถานะการติดตั้งจริง (ยืนยันบนเครื่อง)
+เพิ่ม `android:screenOrientation="portrait"` (ต้นแบบ `com.Entry` orientation=1)
+`launchMode="singleTop"`, `theme=NormalTheme` มีอยู่แล้ว = เทียบเท่า `LaunchTheme`/`NormalTheme` ของ Flutter host
+
+## 3. extractNativeLibs — ✅ ตรงต้นแบบอยู่แล้ว
+
+host manifest: `android:extractNativeLibs="false"` (ต้นแบบก็ `false`)
+
+## 4. Assets — ✅ พอร์ตเข้า host
+
+คัดลอกจาก APK ต้นแบบเข้า `host/assets/` และลงทะเบียนใน `pubspec.yaml`:
+
+| ไฟล์ | ขนาด |
+|---|---:|
+| `fonts/fa-light-300.woff` | 356,840 |
+| `fonts/fa-regular-400.woff` | 329,884 |
+| `fonts/fa-solid-900.woff` | 279,576 |
+| `fonts/slick.ttf` | 62,036 |
+| `shaders/ink_sparkle.frag` | 17,304 |
+| `NOTICES.Z` | 85,609 |
+| `assets/{discord,facebook,link,telegram,whatsapp}.svg` | 884 / 809 / 2,331 / 1,055 / 1,314 |
+
+⚠️ `slick.ttf` เป็นฟอนต์เชิงพาณิชย์ของต้นแบบ — ถ้าไม่ต้องการความเสี่ยงด้านลิขสิทธิ์ให้ถอดออกจาก pubspec
+
+## 5. VA core (ชั้น PMS) — 🟡 slice แรกเสร็จ ทำงานจริง
+
+ไฟล์ใหม่ `engine/core/.../va/`:
+- `VPackageRecord.kt` — model: activities/services/providers/receivers + `toPackageInfo()`
+- `VPackageParser.kt` — parse APK ด้วย `GET_ACTIVITIES|SERVICES|PROVIDERS|RECEIVERS|META_DATA`
+- `VPackageManagerService.kt` — registry + `packageInfoFor(flags)`, `resolve()`, `queryActivities()`
+
+ต่อสาย: `ClientBootstrap` → `VPackageManagerService.install()` หลัง `GuestAppInfo` → `PackageManagerProxy` ตอบจาก VPMS
+
+**ยืนยันบนเครื่อง (สำคัญ):**
+```
+I/Cortex.VPackageParser: parsed com.miniclip.eightballpool:
+    activities=106 services=20 providers=16 receivers=22
+I/Cortex.VPMS: installed com.miniclip.eightballpool v56.34.0 (a=106 s=20 p=16 r=22)
+I/Cortex.GuestProviders: providers started: 13/16
+    IronsourceLifecycleProvider / LevelPlayActivityLifecycleProvider /
+    PicassoProvider / BigoAdsProvider / MBComponentLifecycleProvider …
+```
+
+## ยังค้าง (บล็อกเกอร์เดียวที่เหลือของ 8 Ball)
 
 ```
-Provider  com.cortex/.engine.stub.ProxyContentProvider$P0..P3
-Provider  com.cortex/.engine.stub.SystemCallProvider   authority com.cortex.helper.SystemCallProvider
-Receiver  com.cortex/.engine.stub.ProxyBroadcastReceiver
-Service   com.cortex/.engine.stub.ProxyVpnService (BIND_VPN_SERVICE)
-Activity  com.cortex/.MainActivity
-installed OK · versionName 1.0.0 · APK SHA-256 8e16cba8…8278
+E/Cortex.GuestApp: Application.onCreate failed
+java.lang.NoClassDefFoundError: iOAjL0.iZXkq4.y0ydL2.nSHC76
+  at …EightBallPoolApplication.onCreate(EightBallPoolApplication.java:24)
 ```
 
-## 6. งานที่ยังค้าง (ตามลำดับ)
+`nSHC76` เคยล้มด้วย `UnsatisfiedLinkError` — ตอนนี้ static init ล้มไปแล้วและ JVM cache ผลไว้
+แปลว่า **lib ของเกมยังไม่ถูก map** ก่อนคลาสนั้นถูก init
 
-1. `FileProvider` 2 ตัว (androidx + helper) + authority ให้ตรง
-2. Host `MainActivity` attributes: `LaunchTheme`, orientation, launchMode
-3. `extractNativeLibs` ของ host manifest ให้เทียบต้นแบบ
-4. Assets/ฟอนต์/SVG (ต้องตัดสินเรื่องลิขสิทธิ์)
-5. VPackageManagerService / VActivityManagerService (ชั้นที่ยังไม่เริ่ม — ตามรายงานก่อนหน้า)
+การค้นหา: เกมมี 17 dex; `System.loadLibrary` ปรากฏใน 6 dex แต่ชื่อ lib ถูกสร้างจาก byte array
+(obfuscate) — ต้อง trace `com.miniclip.eightballpool.EightBallPoolApplication.<clinit>`/`onCreate`
+ด้วย androguard บน dex ของเกมโดยตรง (ไม่ใช่ dex ของ engine) แล้วจึง preload เฉพาะ lib ที่ระบุ
+
+## ขั้นต่อไปตามลำดับ (ไม่วนแก้เดา)
+
+1. Trace `EightBallPoolApplication` + คลาส `acLyO1`/`nSHC76` ใน dex ของเกม → ได้ชื่อ lib จริง
+2. `VActivityManagerService` + hook `ActivityThread.mH` (ชั้น AMS ที่ยังไม่มี)
+3. ขยาย `package.conf` v3: เก็บ component attrs (exported/process/authority/intent-filter) ให้ครบเท่า `PackageInfo` ของต้นแบบ (193 KB)
