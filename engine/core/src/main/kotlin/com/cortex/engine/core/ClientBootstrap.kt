@@ -82,13 +82,14 @@ object ClientBootstrap {
                 // path (ApplicationInfo.nativeLibraryDir), exactly as the platform
                 // does. Preloading them into the host's linker namespace would
                 // collide with the engine's own libc++/STL sonames.
-                GuestApplication.install(Engine.context, config)
+                GuestApplication.prepare(Engine.context, config)
 
                 // VA core: the platform runs providers before Application.onCreate
                 // and that is where Unity/analytics libs are mapped; and the guest
                 // must be able to query the framework about itself.
                 val guestPackage = PackageConf.read(Engine.context, config.packageName)
                 GuestProviders.start(Engine.context, config, guestPackage?.providers.orEmpty())
+                GuestApplication.start()
                 PackageManagerProxy.install(
                     config,
                     runCatching {

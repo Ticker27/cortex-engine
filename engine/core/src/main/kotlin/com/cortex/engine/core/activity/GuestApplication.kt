@@ -22,7 +22,15 @@ object GuestApplication {
     private const val TAG = "Cortex.GuestApp"
     private var installed: Application? = null
 
-    fun install(base: Context, config: ClientConfig) {
+    /**
+     * Creates and attaches the guest Application **without** calling onCreate.
+     *
+     * Android binds an application in three steps: attach, install content
+     * providers, then `Application.onCreate`. Games rely on that order — a
+     * provider is where their native libraries are mapped — so the same order is
+     * reproduced here.
+     */
+    fun prepare(base: Context, config: ClientConfig) {
         if (installed != null) return
         val className = runCatching {
             base.packageManager.getApplicationInfo(config.packageName, 0).className
@@ -44,13 +52,20 @@ object GuestApplication {
             val attach = Application::class.java.getDeclaredMethod("attach", Context::class.java)
                 .apply { isAccessible = true }
             attach.invoke(instance, guestContext)
-            instance.onCreate()
             instance
         }.onFailure { Log.e(TAG, "guest Application failed: $className", it) }.getOrNull()
 
         installed = application
         if (application != null) bindToProcess(application)
-        Log.i(TAG, "guest Application: $className -> ${if (application != null) "created" else "failed"}")
+        Log.i(TAG, "guest Application: $className -> ${if (application != null) "attached" else "failed"}")
+    }
+
+    /** Step 3 of the bind: `Application.onCreate`. */
+    fun start() {
+        val application = installed ?: return
+        runCatching { application.onCreate() }
+            .onSuccess { Log.i(TAG, "Application.onCreate: ${application.javaClass.name}") }
+            .onFailure { Log.e(TAG, "Application.onCreate failed", it) }
     }
 
     fun current(): Application? = installed
