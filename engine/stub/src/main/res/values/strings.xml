@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Resource identity ported from the reference engine (2.2.6).
+
+    The reference manifest names its process through a string resource
+    (`android:process="@string/engine_service_name"` = ":engine") and gives the
+    proxy activities a dedicated theme; both names are kept identical so the
+    component table matches one-to-one.
+-->
+<resources>
+    <string name="engine_service_name">:engine</string>
+    <string name="app_name">Cortex</string>
+</resources>

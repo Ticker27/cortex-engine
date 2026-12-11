@@ -21,23 +21,23 @@
             android:name="com.cortex.engine.stub.SystemCallProvider"
             android:authorities="${applicationId}.helper.SystemCallProvider"
             android:exported="true"
-            android:process=":engine" />
+            android:process="@string/engine_service_name" />
 
         <service
             android:name="com.cortex.engine.stub.DaemonService"
-            android:process=":engine"
+            android:process="@string/engine_service_name"
             android:exported="false"
             android:foregroundServiceType="dataSync|specialUse" />
 
         <service
             android:name="com.cortex.engine.stub.DaemonService$DaemonInnerService"
-            android:process=":engine"
+            android:process="@string/engine_service_name"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
         <receiver
             android:name="com.cortex.engine.stub.ProxyBroadcastReceiver"
-            android:process=":engine"
+            android:process="@string/engine_service_name"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -66,7 +66,7 @@
             android:name="com.cortex.engine.stub.ProxyActivity$P0"
             android:process=":p0"
             android:exported="true"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:theme="@style/base_theme"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|density"
             android:taskAffinity="com.cortex.slot0" />
 
@@ -75,7 +75,7 @@
             android:process=":p0"
             android:exported="false"
             android:launchMode="singleTask"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:theme="@style/base_theme"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|density"
             android:taskAffinity="com.cortex.slot0" />
 
@@ -117,7 +117,7 @@
             android:name="com.cortex.engine.stub.ProxyActivity$P1"
             android:process=":p1"
             android:exported="true"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:theme="@style/base_theme"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|density"
             android:taskAffinity="com.cortex.slot1" />
 
@@ -126,7 +126,7 @@
             android:process=":p1"
             android:exported="false"
             android:launchMode="singleTask"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:theme="@style/base_theme"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|density"
             android:taskAffinity="com.cortex.slot1" />
 
@@ -168,7 +168,7 @@
             android:name="com.cortex.engine.stub.ProxyActivity$P2"
             android:process=":p2"
             android:exported="true"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:theme="@style/base_theme"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|density"
             android:taskAffinity="com.cortex.slot2" />
 
@@ -177,7 +177,7 @@
             android:process=":p2"
             android:exported="false"
             android:launchMode="singleTask"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:theme="@style/base_theme"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|density"
             android:taskAffinity="com.cortex.slot2" />
 
@@ -219,7 +219,7 @@
             android:name="com.cortex.engine.stub.ProxyActivity$P3"
             android:process=":p3"
             android:exported="true"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:theme="@style/base_theme"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|density"
             android:taskAffinity="com.cortex.slot3" />
 
@@ -228,7 +228,7 @@
             android:process=":p3"
             android:exported="false"
             android:launchMode="singleTask"
-            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:theme="@style/base_theme"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|density"
             android:taskAffinity="com.cortex.slot3" />
 
@@ -257,6 +257,19 @@
             android:process=":p3"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Reference parity: in-engine browser (same launch mode and filter) -->
+        <activity
+            android:name="com.cortex.engine.stub.InternalWebBrowser"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:theme="@style/LaunchTheme">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="https" />
+            </intent-filter>
+        </activity>
 
     </application>
 </manifest>

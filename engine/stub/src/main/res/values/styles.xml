@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Theme identities ported from the reference engine.
+
+    base_theme        -> ProxyActivity$Pn / $Pn_L   (game surface: no title,
+                         no dim, black window, fullscreen)
+    LaunchTheme       -> the Flutter host activity (window background shown
+                         until the first Flutter frame)
+    NormalTheme       -> same as LaunchTheme for the running app
+
+    The reference resolves base_theme to a translucent no-title theme with a
+    fullscreen window; Transparent/Pending activities use the platform's
+    @android:style/Theme.Translucent.NoTitleBar directly (see manifest).
+-->
+<resources>
+
+    <style name="base_theme" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
+
+    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowFullscreen">true</item>
+    </style>
+
+    <style name="NormalTheme" parent="@style/LaunchTheme" />
+
+</resources>
