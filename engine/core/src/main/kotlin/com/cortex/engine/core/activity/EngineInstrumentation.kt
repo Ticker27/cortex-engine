@@ -45,6 +45,7 @@ class EngineInstrumentation : Instrumentation() {
         val apk = GuestIntent.apkPath(intent)
         if (apk != null) {
             val pkg = GuestIntent.guestPackage(intent) ?: activity.packageName
+            GuestAppInfo.applyTo(activity)
             GuestContext.wrap(
                 activity,
                 apk,
