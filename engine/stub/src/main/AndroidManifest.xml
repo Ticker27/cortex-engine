@@ -271,5 +271,18 @@
             </intent-filter>
         </activity>
 
+        <!-- Reference parity: file providers (androidx-style + helper) -->
+        <provider
+            android:name="com.cortex.engine.stub.AppFileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <provider
+            android:name="com.cortex.engine.stub.HelperFileProvider"
+            android:authorities="${applicationId}.helper.FileProvider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
     </application>
 </manifest>

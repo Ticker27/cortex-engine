@@ -77,6 +77,15 @@ object PackageManagerProxy {
                     "getPackageInfo", "getPackageInfoAsUser" -> return guestPackageInfo()
                     "getApplicationInfo", "getApplicationInfoAsUser" -> return guestAppInfo()
                     "getActivityInfo" -> return guestActivityInfo(args)
+                    "resolveIntent", "resolveActivity" -> {
+                        val intent = args?.getOrNull(0) as? android.content.Intent
+                        return intent?.let { com.cortex.engine.core.va.VPackageManagerService.resolve(it) }
+                    }
+                    "queryIntentActivities" -> {
+                        val intent = args?.getOrNull(0) as? android.content.Intent
+                        return intent?.let { com.cortex.engine.core.va.VPackageManagerService.queryActivities(it) }
+                            ?: emptyList<android.content.pm.ResolveInfo>()
+                    }
                     "checkPermission" -> return android.content.pm.PackageManager.PERMISSION_GRANTED
                     "getPackagesForUid" -> return arrayOf(config.packageName)
                 }
@@ -88,7 +97,8 @@ object PackageManagerProxy {
             }
         }
 
-        private fun guestPackageInfo(): PackageInfo = guestInfo ?: PackageInfo().apply {
+        private fun guestPackageInfo(): PackageInfo =
+            com.cortex.engine.core.va.VPackageManagerService.packageInfo() ?: guestInfo ?: PackageInfo().apply {
             packageName = config.packageName
             versionName = "0"
             applicationInfo = guestAppInfo()

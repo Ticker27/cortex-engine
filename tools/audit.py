@@ -176,7 +176,8 @@ def audit_manifest() -> None:
     for name in sorted(os.listdir(stub_dir)):
         if not name.endswith(".kt"):
             continue
-        for cls in re.findall(r"^(?:abstract\s+)?class\s+(\w+)", read(os.path.join(stub_dir, name)), re.M):
+        # Abstract bases are not manifest entries; only concrete classes must be declared.
+        for cls in re.findall(r"^class\s+(\w+)", read(os.path.join(stub_dir, name)), re.M):
             if f"com.cortex.engine.stub.{cls}" not in text:
                 problems.append(f"stub class never declared in manifest: {cls} ({name})")
 

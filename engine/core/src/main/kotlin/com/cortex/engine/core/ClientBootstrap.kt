@@ -4,6 +4,7 @@ import com.cortex.engine.api.EngineContract
 import com.cortex.engine.api.EngineRole
 import com.cortex.engine.core.activity.ActivityThreadPatcher
 import com.cortex.engine.core.apps.PackageConf
+import com.cortex.engine.core.va.VPackageManagerService
 import com.cortex.engine.core.activity.GuestAppInfo
 import com.cortex.engine.core.activity.GuestApplication
 import com.cortex.engine.core.activity.GuestProviders
@@ -78,6 +79,7 @@ object ClientBootstrap {
                 // VA core: the guest must see its own ApplicationInfo, otherwise
                 // nativeLibraryDir resolves to the host and loadLibrary fails.
                 GuestAppInfo.install(config)
+                VPackageManagerService.install(Engine.context, config)
                 // Guest libraries are resolved through the class loader's library
                 // path (ApplicationInfo.nativeLibraryDir), exactly as the platform
                 // does. Preloading them into the host's linker namespace would

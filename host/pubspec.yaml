@@ -15,3 +15,21 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  assets:
+    - assets/assets/
+    - assets/shaders/ink_sparkle.frag
+    - assets/NOTICES.Z
+
+  fonts:
+    - family: FontAwesome
+      fonts:
+        - asset: assets/fonts/fa-light-300.woff
+          weight: 300
+        - asset: assets/fonts/fa-regular-400.woff
+          weight: 400
+        - asset: assets/fonts/fa-solid-900.woff
+          weight: 900
+    - family: Slick
+      fonts:
+        - asset: assets/fonts/slick.ttf
