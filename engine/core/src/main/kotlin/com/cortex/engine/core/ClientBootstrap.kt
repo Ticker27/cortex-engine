@@ -4,7 +4,6 @@ import com.cortex.engine.api.EngineContract
 import com.cortex.engine.api.EngineRole
 import com.cortex.engine.core.activity.ActivityThreadPatcher
 import com.cortex.engine.core.activity.GuestApplication
-import com.cortex.engine.core.activity.GuestNativeLibs
 import com.cortex.engine.core.storage.RootLayout
 
 /**
@@ -16,7 +15,6 @@ import com.cortex.engine.core.storage.RootLayout
 object ClientBootstrap {
 
     private const val TAG = "Cortex.ClientBootstrap"
-    private const val EXPECTED_RULE_COUNT = 6
 
     @Volatile
     var attached: Boolean = false
@@ -58,9 +56,9 @@ object ClientBootstrap {
             }
 
             return try {
-                installGuestPathRules(config)
-                if (Engine.io.size() != EXPECTED_RULE_COUNT) {
-                    EngineLog.e(TAG, "incomplete IO rule set: ${Engine.io.size()}/$EXPECTED_RULE_COUNT")
+                val expectedRules = installGuestPathRules(config)
+                if (Engine.io.size() != expectedRules) {
+                    EngineLog.e(TAG, "incomplete IO rule set: ${Engine.io.size()}/$expectedRules")
                     return rejectAttach(EngineContract.RESULT_HOOKS_UNAVAILABLE)
                 }
                 if (!Native.installHooks()) {
@@ -73,9 +71,10 @@ object ClientBootstrap {
                 }
 
                 publishProcIdentity(config)
-                // The reference process has the guest's libs mapped by the linker
-                // before its classes initialise; a virtual process must do it.
-                GuestNativeLibs.preload(Engine.context, config)
+                // Guest libraries are resolved through the class loader's library
+                // path (ApplicationInfo.nativeLibraryDir), exactly as the platform
+                // does. Preloading them into the host's linker namespace would
+                // collide with the engine's own libc++/STL sonames.
                 GuestApplication.install(Engine.context, config)
 
                 Engine.clientConfig = config
@@ -101,8 +100,9 @@ object ClientBootstrap {
             val previous = attachedConfig?.packageName
             Engine.io.clear()
             installGuestPathRules(config)
-            if (Engine.io.size() != EXPECTED_RULE_COUNT) {
-                EngineLog.e(TAG, "reattach produced ${Engine.io.size()}/$EXPECTED_RULE_COUNT rules")
+            val expected = installGuestPathRules(config)
+            if (Engine.io.size() != expected) {
+                EngineLog.e(TAG, "reattach produced ${Engine.io.size()}/$expected rules")
                 return EngineContract.RESULT_HOOKS_UNAVAILABLE
             }
             publishProcIdentity(config)
@@ -158,7 +158,7 @@ object ClientBootstrap {
     }
 
     /** Guest-visible paths → engine paths for this process's single guest. */
-    private fun installGuestPathRules(config: ClientConfig) {
+    private fun installGuestPathRules(config: ClientConfig): Int {
         val appDir = com.cortex.engine.core.storage.RootLayout.appDir(
             Engine.context, config.packageName
         )
@@ -195,7 +195,9 @@ object ClientBootstrap {
                 config.sourceDir
             )
         }
-        EngineLog.i(TAG, "rules installed: ${Engine.io.size()} (guest=${config.packageName})")
+        val expected = if (config.sourceDir.isNotEmpty()) 6 else 5
+        EngineLog.i(TAG, "rules installed: ${Engine.io.size()}/$expected (guest=${config.packageName})")
+        return expected
     }
 
     internal fun reset() {
