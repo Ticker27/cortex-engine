@@ -37,44 +37,13 @@ class EngineInstrumentation : Instrumentation() {
         return super.newActivity(cl, name, intent)
     }
 
-    /**
-     * AMS-facing half of VA: the guest launches **its own** activities
-     * (`startActivity(GuestActivityB::class.java)`). Those classes are not in the
-     * host manifest, so the platform would reject them. The intent is rewritten
-     * to the slot's stub activity with the guest target carried as extras — the
-     * same shape the host uses when it starts a slot itself.
+    /*
+     * AMS-facing rewrite (guest startActivity -> slot stub) is intentionally NOT
+     * implemented as an override: `Instrumentation.execStartActivity` is @hide in
+     * the public SDK, so the override does not compile against compileSdk 35.
+     * It must be installed at runtime (Java reflection on the method, or a hook on
+     * ActivityTaskManager) instead of by subclassing. Tracked as AMS-1.
      */
-    @Suppress("unused")
-    override fun execStartActivity(
-        who: android.content.Context?,
-        contextThread: android.os.IBinder?,
-        token: android.os.IBinder?,
-        target: Activity?,
-        intent: Intent?,
-        requestCode: Int,
-        options: Bundle?,
-    ): ActivityResult? {
-        val rewritten = intent?.let { rewriteGuestIntent(it) } ?: intent
-        return super.execStartActivity(who, contextThread, token, target, rewritten, requestCode, options)
-    }
-
-    private fun rewriteGuestIntent(intent: Intent): Intent {
-        val config = Engine.clientConfig ?: return intent
-        val component = intent.component ?: return intent
-        if (component.packageName != config.packageName) return intent
-
-        EngineLog.i(tag, "rewriting guest startActivity -> ${component.className}")
-        return Intent(intent).apply {
-            setClassName(Engine.context.packageName, GuestLauncher.stubClassFor(config.slotId))
-            putExtra(GuestIntent.EXTRA_GUEST_CLASS, component.className)
-            putExtra(GuestIntent.EXTRA_GUEST_PACKAGE, config.packageName)
-            putExtra(GuestIntent.EXTRA_GUEST_APK, config.sourceDir)
-            putExtra(GuestIntent.EXTRA_GUEST_DATA, config.guestDataDir)
-            putExtra(GuestIntent.EXTRA_GUEST_LIB, config.nativeLibDir)
-            putExtra(com.cortex.engine.api.EngineContract.EXTRA_SLOT_ID, config.slotId)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-    }
 
     override fun callActivityOnCreate(activity: Activity, icicle: Bundle?) {
         EngineLog.d(tag, "create ${activity.javaClass.name}")
