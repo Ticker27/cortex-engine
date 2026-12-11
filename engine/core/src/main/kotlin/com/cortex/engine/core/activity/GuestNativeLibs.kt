@@ -22,8 +22,18 @@ object GuestNativeLibs {
 
     private const val TAG = "Cortex.GuestLibs"
 
-    /** Highest priority first. */
-    private val PRIORITY = listOf("libc++_shared.so", "libloader.so")
+    /** Highest priority first; the game module is what registers the JNI table. */
+    private val PRIORITY = listOf("libc++_shared.so")
+
+    /**
+     * Libraries that must not be loaded into a virtual process.
+     *
+     * `libloader.so` is an anti-tamper loader: mapped outside a stock process it
+     * aborts the process while loading (device evidence: the log stops on its
+     * `loading` line and the slot dies with no Java exception). The game module
+     * is loaded directly instead.
+     */
+    private val SKIP = setOf("libloader.so")
 
     @Volatile
     private var loadedFor: String? = null
@@ -37,10 +47,15 @@ object GuestNativeLibs {
             Log.w(TAG, "native lib dir missing: ${config.nativeLibDir}")
             return 0
         }
-        val libs = dir.listFiles { f -> f.isFile && f.name.endsWith(".so") }
+        val libs = dir.listFiles { f -> f.isFile && f.name.endsWith(".so") && f.name !in SKIP }
             ?.sortedWith(
-                compareBy<File> { file -> PRIORITY.indexOf(file.name).let { if (it < 0) Int.MAX_VALUE else it } }
-                    .thenByDescending { it.length() },
+                compareBy<File> { file ->
+                    when {
+                        file.name in PRIORITY -> PRIORITY.indexOf(file.name)
+                        file.name.startsWith("libgame-") -> PRIORITY.size
+                        else -> PRIORITY.size + 1
+                    }
+                }.thenByDescending { it.length() },
             )
             ?: return 0
 
