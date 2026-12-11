@@ -49,10 +49,29 @@ object GuestApplication {
         }.onFailure { Log.e(TAG, "guest Application failed: $className", it) }.getOrNull()
 
         installed = application
+        if (application != null) bindToProcess(application)
         Log.i(TAG, "guest Application: $className -> ${if (application != null) "created" else "failed"}")
     }
 
     fun current(): Application? = installed
+
+    /**
+     * VA core: `ActivityThread.mInitialApplication` is what `getApplication()`
+     * and `ActivityThread.getApplication()` return. Without it the guest's own
+     * activities receive `null`/the host application.
+     */
+    private fun bindToProcess(application: Application) {
+        runCatching {
+            val threadClass = Class.forName("android.app.ActivityThread")
+            val thread = threadClass.getDeclaredMethod("currentActivityThread")
+                .apply { isAccessible = true }
+                .invoke(null) ?: return@runCatching
+            val field = threadClass.getDeclaredField("mInitialApplication")
+                .apply { isAccessible = true }
+            field.set(thread, application)
+            Log.i(TAG, "mInitialApplication = ${application.javaClass.name}")
+        }.onFailure { Log.w(TAG, "cannot set mInitialApplication", it) }
+    }
 
     internal fun reset() { installed = null }
 }

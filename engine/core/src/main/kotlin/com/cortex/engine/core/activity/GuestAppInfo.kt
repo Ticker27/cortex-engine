@@ -88,6 +88,7 @@ object GuestAppInfo {
     fun applyTo(activity: Activity) {
         val ai = guest ?: return
         setField(activity, "mApplicationInfo", ai)
+        GuestApplication.current()?.let { setField(activity, "mApplication", it) }
 
         // Activity.mActivityInfo → .applicationInfo is what `getApplicationInfo()`
         // and `getPackageName()` ultimately read.

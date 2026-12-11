@@ -74,6 +74,10 @@ object AppInstaller {
                 dataDir = userData.absolutePath,
                 libDir = realLib,
                 activities = info.activities?.map { it.name } ?: emptyList(),
+                providers = info.providers
+                    ?.mapNotNull { p -> p.authority?.let { "$it|${p.name}" } }
+                    ?: emptyList(),
+                applicationClass = info.applicationInfo?.className.orEmpty(),
                 userId = 0,
                 appId = uid.appId,
             )

@@ -3,8 +3,11 @@ package com.cortex.engine.core
 import com.cortex.engine.api.EngineContract
 import com.cortex.engine.api.EngineRole
 import com.cortex.engine.core.activity.ActivityThreadPatcher
+import com.cortex.engine.core.apps.PackageConf
 import com.cortex.engine.core.activity.GuestAppInfo
 import com.cortex.engine.core.activity.GuestApplication
+import com.cortex.engine.core.activity.GuestProviders
+import com.cortex.engine.core.activity.PackageManagerProxy
 import com.cortex.engine.core.storage.RootLayout
 
 /**
@@ -80,6 +83,18 @@ object ClientBootstrap {
                 // does. Preloading them into the host's linker namespace would
                 // collide with the engine's own libc++/STL sonames.
                 GuestApplication.install(Engine.context, config)
+
+                // VA core: the platform runs providers before Application.onCreate
+                // and that is where Unity/analytics libs are mapped; and the guest
+                // must be able to query the framework about itself.
+                val guestPackage = PackageConf.read(Engine.context, config.packageName)
+                GuestProviders.start(Engine.context, config, guestPackage?.providers.orEmpty())
+                PackageManagerProxy.install(
+                    config,
+                    runCatching {
+                        Engine.context.packageManager.getPackageArchiveInfo(config.sourceDir, 0)
+                    }.getOrNull(),
+                )
 
                 Engine.clientConfig = config
                 attachedConfig = config

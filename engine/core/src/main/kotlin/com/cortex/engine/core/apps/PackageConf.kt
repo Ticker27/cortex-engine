@@ -22,7 +22,7 @@ import java.io.File
  */
 object PackageConf {
 
-    private const val FORMAT = "cortex.engine.package/1"
+    private const val FORMAT = "cortex.engine.package/2"
 
     fun write(context: android.content.Context, app: InstalledApp) {
         val target = RootLayout.packageConf(context, app.packageName)
@@ -37,17 +37,27 @@ object PackageConf {
         fields += app.apkPath
         fields += app.dataDir
         fields += app.libDir
+        fields += app.applicationClass
         fields += app.activities.size.toString()
         fields += app.activities
+        fields += app.providers.size.toString()
+        fields += app.providers
         PrototypeConf.writeStrings(target, fields)
     }
 
     fun read(context: android.content.Context, packageName: String): InstalledApp? {
         val file = RootLayout.packageConf(context, packageName)
         val values = PrototypeConf.readStrings(file)
-        if (values.size < 11 || values[0] != FORMAT) return null
-        val activityCount = values[10].toIntOrNull() ?: 0
-        val activities = values.drop(11).take(activityCount)
+        if (values.size < 11) return null
+        val legacy = values[0] == "cortex.engine.package/1"
+        if (!legacy && values[0] != FORMAT) return null
+        val appClassIndex = if (legacy) -1 else 10
+        val activityCountIndex = if (legacy) 10 else 11
+        val activityCount = values[activityCountIndex].toIntOrNull() ?: 0
+        val activities = values.drop(activityCountIndex + 1).take(activityCount)
+        val providerCountIndex = activityCountIndex + 1 + activityCount
+        val providerCount = if (legacy) 0 else (values.getOrNull(providerCountIndex)?.toIntOrNull() ?: 0)
+        val providers = values.drop(providerCountIndex + 1).take(providerCount)
         return InstalledApp(
             packageName = values[1],
             label = values[2],
@@ -59,6 +69,8 @@ object PackageConf {
             dataDir = values[8],
             libDir = values[9],
             activities = activities,
+            providers = providers,
+            applicationClass = if (appClassIndex >= 0) values[appClassIndex] else "",
         )
     }
 

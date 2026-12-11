@@ -21,6 +21,8 @@ data class InstalledApp(
     val dataDir: String,
     val libDir: String,
     val activities: List<String>,
+    val providers: List<String> = emptyList(),
+    val applicationClass: String = "",
     val userId: Int = 0,
     val appId: Int = 0,
     val installedAt: Long = System.currentTimeMillis(),
