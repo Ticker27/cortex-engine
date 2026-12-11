@@ -29,7 +29,11 @@ object GuestProviders {
     private val running = ArrayList<ContentProvider>()
 
     fun start(base: Context, config: ClientConfig, providers: List<String>) {
-        if (running.isNotEmpty() || providers.isEmpty()) return
+        if (running.isNotEmpty()) return
+        if (providers.isEmpty()) {
+            Log.w(TAG, "guest declares no providers (nothing loaded)")
+            return
+        }
 
         val loader = GuestClassLoaders.loaderFor(
             null, config.sourceDir, config.dataDir, config.nativeLibDir,

@@ -20,7 +20,8 @@ import java.util.zip.ZipFile
 object AppInstaller {
 
     private const val TAG = "Cortex.Installer"
-    private const val FLAGS = PackageManager.GET_ACTIVITIES or PackageManager.GET_META_DATA
+    private const val FLAGS = PackageManager.GET_ACTIVITIES or PackageManager.GET_META_DATA or
+        PackageManager.GET_PROVIDERS or PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS
 
     data class Result(val ok: Boolean, val app: InstalledApp?, val error: String? = null) {
         companion object {
