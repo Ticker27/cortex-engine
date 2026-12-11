@@ -7,6 +7,7 @@ import com.cortex.engine.core.apps.PackageConf
 import com.cortex.engine.core.va.VPackageManagerService
 import com.cortex.engine.core.activity.GuestAppInfo
 import com.cortex.engine.core.activity.GuestApplication
+import com.cortex.engine.core.activity.GuestNativeLibs
 import com.cortex.engine.core.activity.GuestProviders
 import com.cortex.engine.core.activity.PackageManagerProxy
 import com.cortex.engine.core.storage.RootLayout
@@ -84,6 +85,9 @@ object ClientBootstrap {
                 // path (ApplicationInfo.nativeLibraryDir), exactly as the platform
                 // does. Preloading them into the host's linker namespace would
                 // collide with the engine's own libc++/STL sonames.
+                // Native must be mapped before providers: a provider's onCreate
+                // calls JNI methods that only exist once their lib is loaded.
+                GuestNativeLibs.preload(config)
                 GuestApplication.prepare(Engine.context, config)
 
                 // VA core: the platform runs providers before Application.onCreate
