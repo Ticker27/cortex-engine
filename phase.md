@@ -1,72 +1,96 @@
-# หยุดและประเมินโครงสร้าง — 11 ธ.ค. 2026 11:10
+# STRUCTURAL BLUEPRINT — ต้นแบบ 2.2.6 → Cortex
 
-## ยอมรับ: การแก้วนลูปเพราะโครงสร้างไม่ตรง
+สกัดจาก `SE_2.2.6.apk` (SHA-256 `f8476086…96d561`) ด้วย androguard + ARSC
+วันที่ 2026-12-11 · HEAD `998c9c5`
 
-ที่ผมทำมา 5 รอบ (rule count → ApplicationInfo → provider order → GET_PROVIDERS → …)
-เป็นการปะทีละจุด ซึ่ง **ไม่มีทางบรรจบ** เพราะ Cortex ไม่มีชั้นสถาปัตยกรรมที่ VirtualApp มี
+## 1. สิ่งที่ต้นแบบพรางชื่อ (ยืนยันแล้ว)
 
-## หลักฐานว่าโครงสร้างไม่ตรง (ไม่ใช่การเดา)
+| สิ่งที่พราง | หลักฐาน | Cortex |
+|---|---|---|
+| ชื่อไฟล์ resource | `res/-1.xml`, `res/0Z.png`, `res/0c.9.png` (642 XML, 886 entries) — resource obfuscation | ไม่ต้องพราง (ไม่กระทบ behavior) |
+| ชื่อ process ใน manifest | `android:process="@7F100041"` → `@string/engine_service_name` = **`:engine`** | **พอร์ตแล้ว**: `@string/engine_service_name` |
+| ชื่อ theme | `@7F11045F` → `style/base_theme`, `@7F110122` → `style/LaunchTheme` | **พอร์ตแล้ว**: `res/values/styles.xml` |
+| icon | `@7F0D0000` → `mipmap/ic_launcher` | Cortex ใช้ไอคอนตัวเอง |
+| method/class ใน dex | `qwerty.asdfgh.zxcvbn`, `iOAjL0…` (string encryption + RegisterNatives) | ไม่ต้องเลียนแบบชื่อ |
 
-### 1. ต้นแบบมี PMS ของตัวเอง — Cortex ไม่มี
+## 2. Manifest — ต้นแบบ 51 component
 
-ต้นแบบ: `root/data/app/com.miniclip.eightballpool/package.conf` = **193,000 bytes**
-ถอดได้เป็น `PackageInfo` เต็ม: activities 106+ (EightBallPool, Facebook Login, Unity ads…),
-providers (FirebaseInit, Vungle, Picasso…), services (Billing, MCFCM, FirebaseMessaging…),
-permissions, path จริงของ APK/lib/data, version 56.34.0
+### Activities 20
+| ต้นแบบ | attrs | Cortex |
+|---|---|---|
+| `com.Entry` | exported, theme=LaunchTheme, launchMode=singleTop, orientation=portrait, 1 filter | host `MainActivity` (module แยก) — ต้องใส่ theme/orientation ให้ตรง |
+| `helper.ProxyActivity` | exported | `stub.ProxyActivity` (base) ✅ |
+| `helper.ProxyActivity$Pn` | proc `:pn`, exported, **base_theme**, orientation=portrait(slot0), pip | ✅ P0–P3 |
+| `helper.ProxyActivity$Pn_L` | proc `:pn`, exported, **base_theme**, orientation=landscape, pip | ✅ P0_L–P3_L |
+| `helper.TransparentProxyActivity$Pn` | proc `:pn`, exported, `@android:Theme.Translucent.NoTitleBar`, pip | ✅ (เพิ่ม theme แล้ว) |
+| `helper.ProxyPendingActivity$Pn` | proc `:pn`, exported, Translucent, noHistory | ✅ (เพิ่ม theme แล้ว) |
+| `helper.InternalWebBrowser` | not exported, launchMode=singleTask, VIEW filter | **พอร์ตใหม่**: `stub.InternalWebBrowser` ✅ |
+| `gms.GoogleApiActivity` | — | ไม่พอร์ต (GMS — product decision) |
 
-Cortex: `package.conf` 12 KB / 12 ฟิลด์ (activities + providers แบบ string แบน)
-**ไม่มี model ของ ActivityInfo/ProviderInfo/ServiceInfo/PermissionInfo/Signature**
+### Services 17
+| ต้นแบบ | Cortex |
+|---|---|
+| `DaemonService` + `$DaemonInnerService` (proc `:engine`) | ✅ |
+| `ProxyService$P0..P3` (exported) | ✅ |
+| `ProxyJobService$P0..P3` (exported) | ✅ |
+| `ProxyVpnService` (BIND_VPN_SERVICE, filter) | ✅ |
+| Firebase/GMS/datatransport 4 ตัว | ไม่พอร์ต (optional) |
 
-### 2. Cortex ยัง proxy PMS ของ *host* ไม่ได้เป็นเจ้าของฐานข้อมูล
+### Providers 9
+| ต้นแบบ | Cortex |
+|---|---|
+| `SystemCallProvider` (exported, authority `<pkg>.helper.SystemCallProvider`) | ✅ |
+| `ProxyContentProvider$P0..P3` (exported, `<pkg>.proxy_content_provider_n`) | ✅ |
+| `androidx.core.content.FileProvider` (`<pkg>.fileprovider`) | **ยังไม่พอร์ต** |
+| `helper.FileProvider` (`<pkg>.helper.FileProvider`) | **ยังไม่พอร์ต** |
+| FirebaseInit / androidx-startup | Cortex มี androidx-startup จาก dependency เท่านั้น |
 
-`PackageManagerProxy` ที่ผมเขียน ตอบเฉพาะ `getPackageInfo/ApplicationInfo/ActivityInfo/checkPermission`
-ของแพ็กเกจตัวเองจาก `PackageInfo` ที่ parse จาก APK — ไม่มี:
-- `queryIntentActivities`, `resolveIntent`, `resolveService`
-- `getPackageInfo` สำหรับชื่อ package ที่เกมสร้างขึ้นเอง (split/alias)
-- permission/signature checks ที่เกมใช้ตรวจ integrity
-→ เกมที่พึ่ง PMS ตัวเองจะพังเสมอ ไม่ว่าจะเติมฟิลด์แค่ไหน
+### Receivers 5
+| ต้นแบบ | Cortex |
+|---|---|
+| `ProxyBroadcastReceiver` (proc `:engine`, exported, BOOT_COMPLETED + MY_PACKAGE_REPLACED) | ✅ |
+| Firebase / GMS / transport / profileinstaller | มีเฉพาะ profileinstaller (จาก dependency) |
 
-### 3. ไม่มี AMS ของตัวเอง
+### Application
+| ต้นแบบ | Cortex |
+|---|---|
+| `com.snake.App`, label, **`extractNativeLibs=false`** | `com.cortex.HostApp` — ต้องตรวจ `extractNativeLibs` ให้ตรง |
 
-`Instrumentation.execStartActivity` เป็น @hide → override ไม่ได้ (build fail แล้วรอบนี้)
-VirtualApp emulate AMS ด้วย `VActivityManagerService` + hook บน `ActivityThread.mH`
-Cortex ยังไม่มีทั้ง handler hook และ service registry ของ activity record
+## 3. Assets / Flutter
 
-### 4. ไม่มี IO redirect ระดับ process
+ต้นแบบ (`assets/flutter_assets/`):
+`AssetManifest.bin/.json`, `FontManifest.json`, `NOTICES.Z`, `shaders/ink_sparkle.frag`,
+`fonts/fa-{light-300,regular-400,solid-900}.woff`, `fonts/slick.ttf`,
+`assets/{discord,facebook,link,telegram,whatsapp}.svg`
 
-Cortex มี inline hook 6 ตัว (`open/openat/faccessat/mkdirat/statx`)
-VirtualApp hook ผ่าน `io_redirect` ครอบ `stat/lstat/access/readlink/execve/rename/unlink/inotify/…`
-เกม Unity อ่าน path จำนวนมากที่ hook 6 ตัวไม่ครอบ
+Cortex: Flutter host มี asset ของตัวเอง — **ยังไม่มี** ชุดนี้
+→ ต้องตัดสินว่าใช้ icon/ฟอนต์ของเราเองหรือพอร์ต (Font Awesome = OFL, `slick.ttf` เป็น proprietary)
 
-### 5. ไม่มี NativeLibraryHelper
+## 4. res/ ที่ Cortex สร้างใหม่ (พอร์ตแล้ว)
 
-ต้นแบบมี `data/app/<pkg>/lib/` (โฟลเดอร์จริง) — Cortex เพิ่งเปลี่ยนไปอ้าง platform dir
-ซึ่งใช้ได้เฉพาะแอปที่ platform extract ให้แล้ว (extractNativeLibs=true)
+```
+engine/stub/src/main/res/values/strings.xml   engine_service_name = ":engine", app_name
+engine/stub/src/main/res/values/styles.xml    base_theme / LaunchTheme / NormalTheme
+```
 
-## แผนที่ถูกต้อง (โครงสร้าง ไม่ใช่การปะ)
+`base_theme` = Theme.Translucent.NoTitleBar + windowBackground black + fullscreen + no dim
+`LaunchTheme` = Theme.Light.NoTitleBar + black window (เหมือน Flutter host ปกติ)
 
-ต้องสร้าง 4 ชั้นนี้ตามลำดับ ก่อนแตะรายละเอียดปลีกย่อย:
+## 5. สถานะการติดตั้งจริง (ยืนยันบนเครื่อง)
 
-| # | ชั้น | ไฟล์ใหม่ (engine/core/…/va/) | เทียบ VirtualApp |
-|---|---|---|---|
-| 1 | **Package model + parser + DB** | `VPackage.kt`, `VPackageParser.kt`, `VPackageManagerService.kt`, `VPackageSetting.kt` | `VPackageManagerService` |
-| 2 | **PMS proxy ที่ตอบจาก DB เรา** | `VPackageManagerProxy.kt` (ทั้งหมด: query/resolve/permission/signature) | `VPackageManagerService` + `IPackageManager` hook |
-| 3 | **Activity/Service/Provider lifecycle + AMS** | `VActivityManagerService.kt`, `VActivityThreadHook.kt` (hook `mH`), `VInstrumentation` | `VActivityManagerService` |
-| 4 | **Native IO redirect + lib helper** | `NativeLibraryHelper.kt`, native `io_redirect.cpp` (แทน/ขยาย `jni_bridge.cpp`) | `NativeLibraryHelper`, `io_redirect` |
+```
+Provider  com.cortex/.engine.stub.ProxyContentProvider$P0..P3
+Provider  com.cortex/.engine.stub.SystemCallProvider   authority com.cortex.helper.SystemCallProvider
+Receiver  com.cortex/.engine.stub.ProxyBroadcastReceiver
+Service   com.cortex/.engine.stub.ProxyVpnService (BIND_VPN_SERVICE)
+Activity  com.cortex/.MainActivity
+installed OK · versionName 1.0.0 · APK SHA-256 8e16cba8…8278
+```
 
-ขนาดงานจริง: ~4,000–6,000 บรรทัด + native hook ใหม่ + test บนเครื่อง 15–25 รอบ build
-ไม่ใช่ 1–2 รอบ และควรทำเป็น Phase 1A-1…1A-4 แยกกันพร้อม exit criteria ต่อชั้น
+## 6. งานที่ยังค้าง (ตามลำดับ)
 
-## สิ่งที่ยังใช้ได้ (ไม่ต้องรื้อ)
-
-- wire protocol (`VM`, `_Engine_|_init_process_`) ✅ ตรงต้นแบบ
-- `uid.conf` / `user.conf` / `shared-user.conf` ✅ byte-identical
-- `root/proc/<pid>/cmdline`, ไม่คัดลอก APK, slot/provider/activity components ✅
-- inline hook 6 ตัว + seccomp fix ✅ (ใช้ต่อในชั้น 4)
-
-## ต้องขอการตัดสินใจ
-
-1. อนุมัติทำ **ชั้น 1–2 (VPackageManagerService + proxy)** เป็นหน่วยงานแรก จบพร้อม test ก่อนไปชั้น 3
-2. หรือหยุดที่สถานะปัจจุบัน (wire/storage parity) แล้วปิดโครงงาน
-
-ผมจะไม่เริ่ม build loop อีกจนได้คำตอบข้อนี้
+1. `FileProvider` 2 ตัว (androidx + helper) + authority ให้ตรง
+2. Host `MainActivity` attributes: `LaunchTheme`, orientation, launchMode
+3. `extractNativeLibs` ของ host manifest ให้เทียบต้นแบบ
+4. Assets/ฟอนต์/SVG (ต้องตัดสินเรื่องลิขสิทธิ์)
+5. VPackageManagerService / VActivityManagerService (ชั้นที่ยังไม่เริ่ม — ตามรายงานก่อนหน้า)
