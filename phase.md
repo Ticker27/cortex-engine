@@ -1,75 +1,51 @@
-# สถานะจริงของ Cortex — 11 ธ.ค. 2026 10:00
+# ความคืบหน้า VA-core — 11 ธ.ค. 2026
 
-## คำตัดสิน: ยังไม่ทำงานตามเป้า (ยืนยันด้วยหลักฐาน)
+## สถานะ: ยังไม่ boot 8 Ball Pool แต่บล็อกเกอร์เลื่อนลึกขึ้นชัดเจน
 
-เป้าหมายคือ "รัน 8 Ball Pool (`com.miniclip.eightballpool`) ได้เหมือนต้นแบบ" — **ยังไม่ถึง**
-และ UI ของ Cortex **ไม่ใช่ UI ของต้นแบบ**
+### ทำเสร็จและยืนยันบนเครื่อง
 
-## สิ่งที่พิสูจน์แล้วว่าทำงาน (บนเครื่องจริง)
-
-| ส่วน | หลักฐาน |
+| ขั้น | หลักฐาน |
 |---|---|
-| Wire protocol ต้นแบบ | `VM` → `_S_|_server_`; `_Engine_|_init_process_` → `_Engine_|_client_` |
-| storage conf 3 ไฟล์ | `uid/user/shared-user.conf` **byte-identical** กับ `com.snake` |
-| package.conf framing | length-prefixed + UTF-16LE, header `17 00 00 00` (ต้นแบบ `1f 00 00 00`, ต่างเพราะความยาว) |
-| ไม่คัดลอก APK | `root/data/app/<pkg>/` ไม่มี `base.apk` เหมือนต้นแบบ |
-| guest activity (แอปทดสอบเล็ก) | `Cortex.Instr: guest activity instantiated` + เขียนไฟล์ผ่าน IO translation |
-| `/proc` virtual | `root/proc/<pid>/cmdline` = guest package |
+| attach ผ่าน (เดิม reject) | `attached: ClientConfig(pkg=com.miniclip.eightballpool …) (ioRules=6, hooks=complete)` |
+| init_process คืน client binder | `init_process slot 0 -> client binder BinderProxy` |
+| guest ApplicationInfo swap (VA core) | `Cortex.GuestAppInfo: guest ApplicationInfo installed` |
+| Activity ของเกมถูกสร้าง | `guest activity instantiated: …EightBallPoolActivity` + `create …EightBallPoolActivity` |
+| import ไม่อ้าง path ปลอม | `apk=/data/app/.../base.apk lib=/data/app/.../lib/arm64` (platform จริง) |
 
-## สิ่งที่พัง (ต้นเหตุจริง ไม่ใช่การเดา)
-
-### B-1 guest Application ของเกมตายที่ native
+### บล็อกเกอร์ปัจจุบัน (แม่นและแคบ)
 
 ```
-E/Cortex.GuestApp: guest Application failed: com.miniclip.eightballpool.EightBallPoolApplication
-java.lang.UnsatisfiedLinkError: No implementation found for void
-qwerty.asdfgh.zxcvbn.lkjhgf() ... at iOAjL0...<clinit>
+FATAL EXCEPTION: com.cortex:p0
+java.lang.UnsatisfiedLinkError: No implementation found for
+  void qwerty.asdfgh.zxcvbn.lkjhgf()
+  at iOAjL0…nSHC76.<clinit>
+  at …EightBallPoolActivity.onCreate
 ```
 
-สาเหตุ: ไลบรารีของ guest ไม่ถูก map ก่อนคลาสของมันถูก init
-`package.conf` รุ่นก่อนชี้ `libDir` ไปที่ `root/data/app/<pkg>/lib` ซึ่ง **ว่าง**
-ของจริงอยู่ที่ `/data/app/.../lib/arm64` (20 ไฟล์, `extractNativeLibs=true`)
+**สาเหตุ:** คลาส `qwerty.asdfgh.zxcvbn` ถูก register natives ไว้ใน lib ของเกม
+แต่ **ไม่มีใครโหลด lib นั้น** เพราะในแอปจริง ตัวที่โหลดคือ **ContentProvider**
+(`androidx.startup` / FirebaseInitProvider / ตัวเกมเอง) ซึ่ง Android รัน *ก่อน*
+`Application.onCreate` — และ virtual process ของเรายัง **ไม่รัน provider ของ guest เลย**
 
-→ แก้โค้ดให้ใช้ `ApplicationInfo.nativeLibraryDir` แล้ว **แต่ยังไม่เคยรันยืนยัน**
-เพราะหลังติดตั้ง build ล่าสุด แพ็กเกจ `com.cortex` ถูกถอดออกจากเครื่อง
-(`/data/user/0/com.cortex` ไม่มีอยู่แล้ว) — ต้องติดตั้งใหม่ก่อนทดสอบ
+พิสูจน์ประกอบ: grep ทุก `.so` ในโฟลเดอร์ lib ของเกม **ไม่พบ** ทั้ง
+`Java_qwerty_asdfgh_zxcvbn_lkjhgf` และ `RegisterNatives` แบบ plaintext
+⇒ natives ถูก register ใน `JNI_OnLoad` แบบ obfuscate และ lib ต้องถูก `dlopen`
+ก่อนคลาสนั้นถูก init
 
-### B-2 ยังไม่มี VA-core ที่เกมต้องใช้
+### ขั้นถัดไป (VA core ที่ยังขาด)
 
-เกม Unity/IL2CPP ขนาด 174 MB ต้องการสิ่งที่ Cortex ยังไม่มี:
+1. **Provider lifecycle**: เก็บ providers ใน `package.conf` แล้วรัน
+   `ContentProvider.attachInfo()` + `onCreate()` ตามลำดับที่ PackageManager กำหนด
+   (นี่คือจุดที่โหลด native libs ของเกม)
+2. **Application lifecycle เต็ม**: `mInitialApplication` + `onCreate` ก่อน provider
+3. **AMS/PMS proxies**: ให้เกมเรียก `startActivity`/`getPackageInfo` ของตัวเองได้
 
-1. `NativeLibraryHelper`-style extraction + linker namespace ของ guest
-2. ActivityThread swap เต็ม (`mBoundApplication`, `mInitialApplication`, `mInstrumentation`)
-   — ปัจจุบันมีแค่ instrumentation patch
-3. AMS/PMS interception (`startActivity`, `getPackageInfo`, `resolveIntent`)
-4. IO redirection ครอบทั้ง process — hook 6 ตัว (open/openat/faccessat/mkdirat/statx) ไม่พอ
-   เกมอ่าน `linker`/`/proc`/`/data/user` ตรง ๆ
-5. Service/broadcast/receiver hooks
+### ปิดช่องที่ลองแล้วไม่ได้ผล (บันทึกไว้เพื่อไม่วนซ้ำ)
 
-Cortex วันนี้เป็น "skeleton + wire parity" ไม่ใช่ VirtualApp
+- preload ทั้ง 20 lib เข้า process host → process ตาย (soname ชนกับ libc++ ของ engine)
+- แก้ `package.conf` ให้ชี้ platform lib ถูกต้อง → ดีขึ้น แต่ไม่พอ เพราะไม่มีใครเรียก load
 
-### B-3 UI ไม่ตรงต้นแบบ
+### Git
 
-- ต้นแบบ: Flutter 4 แท็บ (Home+Supported Games, Chat, Store/Get Subscription, Settings+Account/Language)
-- สกัดจาก `libapp.so` ได้แค่บางส่วน: `Supported Games`, `Get Subscription`, `Account Manager`,
-  `Chat is coming soon`, `Language` (มีจริง) — แต่ `Best Cheat Engine`, `8 Ball Pool`,
-  `Carrom Pool`, `Soccer Stars`, `Read More` **ไม่อยู่ในรูป plaintext** (อยู่ใน Dart snapshot ที่ obfuscate)
-- Cortex UI ปัจจุบัน = หน้าจอ status/apps/logs — คนละดีไซน์โดยสิ้นเชิง
-
-## ข้อเสนอ: ทางเดียวที่คุ้ม
-
-เลิกไล่ปะ parity ทีละจุด → **พอร์ต VirtualApp core เข้า Cortex** (ต้นแบบคือ VA fork อยู่แล้ว)
-
-ลำดับที่ต้องทำ (แต่ละขั้นมี test บนเครื่องจริง):
-
-1. `NativeLibraryHelper` + lib extract + linker namespace → Application ของเกมผ่าน
-2. ActivityThread เต็มรูปแบบ (`mBoundApplication`/`mInitialApplication`) → เกมได้ `Application` จริง
-3. AMS/PMS proxies → เกม `startActivity` ภายในตัวเองได้
-4. IO redirection ครบ (เพิ่ม hook: `stat`, `lstat`, `readlink`, `access`, `execve`, `inotify`)
-5. UI: decompile `libapp.so` ด้วย blutter → ได้ string/โครงสร้างครบ แล้วทำ Flutter UI ตาม
-
-## สถานะ Git
-
-branch `feat/prototype-call-parity` (ไม่ merge): wire parity, storage parity, install-by-reference,
-guest Application runner, native preload — build ผ่านทุกครั้ง (`audit: clean`)
-แต่ **ยังไม่มี runtime PASS สำหรับ 8 Ball Pool**
+branch `feat/prototype-call-parity` — commit ล่าสุด `54bceba` (VA ApplicationInfo), build success,
+APK `c9bac55d…`, `audit: clean`, ไม่ merge main
