@@ -3,7 +3,6 @@ package com.cortex.engine.core.activity
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ActivityInfo
-import android.content.pm.ApplicationInfo
 import android.os.Handler
 import android.os.Message
 import com.cortex.engine.api.EngineContract
@@ -122,22 +121,20 @@ object LaunchRecordPatch {
         val data = intent.getStringExtra(EngineContract.EXTRA_GUEST_DATA)
         val lib = intent.getStringExtra(EngineContract.EXTRA_GUEST_LIB)
 
+        // Do NOT touch applicationInfo: ActivityThread calls
+        // LoadedApk.makeApplicationInner() with this ActivityInfo, and a guest
+        // package there makes it instantiate the host application class from the
+        // guest APK (ClassNotFoundException -> slot restart loop, seen on API 36).
+        // The host LoadedApk must stay in place; the guest Application is created
+        // by GuestApplications and installed into the activity afterwards.
         val copy = ActivityInfo(info)
         copy.packageName = guestPkg
         copy.name = guestClass
-        val source = info.applicationInfo
-        if (source != null) {
-            val ai = ApplicationInfo(source)
-            ai.packageName = guestPkg
-            if (apk != null) {
-                ai.sourceDir = apk
-                ai.publicSourceDir = apk
-            }
-            if (data != null) ai.dataDir = data
-            if (lib != null) ai.nativeLibraryDir = lib
-            copy.applicationInfo = ai
-        }
         intent.component = ComponentName(guestPkg, guestClass)
+        if (apk == null || data == null) {
+            EngineLog.w(TAG, "launch extras incomplete (apk=$apk data=$data)")
+        }
+        if (lib == null) EngineLog.d(TAG, "no lib dir in launch extras (${copy.packageName})")
         EngineLog.i(TAG, "launch record rewritten -> $guestPkg/$guestClass")
         return copy
     }
