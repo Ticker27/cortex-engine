@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Message
 import com.cortex.engine.api.EngineContract
 import com.cortex.engine.core.EngineLog
+import com.cortex.engine.core.Native
 import java.lang.reflect.Field
 
 /**
@@ -29,6 +30,9 @@ import java.lang.reflect.Field
 object LaunchRecordPatch {
 
     private const val TAG = "Cortex.Launch"
+    private val INTENT = arrayOf("Landroid/content/Intent;")
+    private val ACTIVITY_INFO = arrayOf("Landroid/content/pm/ActivityInfo;")
+    private val LIST = arrayOf("Ljava/util/List;", "Ljava/util/ArrayList;")
 
     @Volatile
     private var installed = false
@@ -67,28 +71,47 @@ object LaunchRecordPatch {
         }
     }
 
+    private val seenShapes = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
     private fun patch(msg: Message) {
         val obj = msg.obj ?: return
         when {
             obj.javaClass.name.endsWith("ActivityClientRecord") -> {
-                val intent = field(obj, "intent") as? Intent ?: return
-                val info = field(obj, "activityInfo") as? ActivityInfo ?: return
+                val intent = get(obj, "intent", INTENT) as? Intent ?: return
+                val info = get(obj, "activityInfo", ACTIVITY_INFO) as? ActivityInfo ?: return
                 val copy = rewrite(intent, info) ?: return
-                field(obj, "activityInfo")?.set(obj, copy)
+                set(obj, "activityInfo", ACTIVITY_INFO, copy)
             }
 
             obj.javaClass.name.contains("ClientTransaction") -> {
-                val callbacks = field(obj, "mActivityCallbacks") as? List<*> ?: return
+                val callbacks = get(obj, "mActivityCallbacks", LIST) as? List<*> ?: return
                 for (item in callbacks) {
                     if (item == null) continue
-                    if (!item.javaClass.name.endsWith("LaunchActivityItem")) continue
-                    val intent = field(item, "mIntent") as? Intent ?: continue
-                    val info = field(item, "mInfo") as? ActivityInfo ?: continue
+                    if (!item.javaClass.name.endsWith("LaunchActivityItem")) {
+                        note("callback " + item.javaClass.name)
+                        continue
+                    }
+                    val intent = get(item, "mIntent", INTENT) as? Intent ?: continue
+                    val info = get(item, "mInfo", ACTIVITY_INFO) as? ActivityInfo ?: continue
                     val copy = rewrite(intent, info) ?: continue
-                    field(item, "mInfo")?.set(item, copy)
+                    set(item, "mInfo", ACTIVITY_INFO, copy)
                 }
             }
+
+            else -> note(msg.what.toString() + " " + obj.javaClass.name)
         }
+    }
+
+    private fun note(shape: String) {
+        if (seenShapes.add(shape)) EngineLog.d(TAG, "message shape: $shape")
+    }
+
+    private fun get(target: Any, name: String, signatures: Array<String>): Any? =
+        Native.getField(target, name, signatures) ?: field(target, name)?.get(target)
+
+    private fun set(target: Any, name: String, signatures: Array<String>, value: Any) {
+        if (Native.setField(target, name, signatures, value)) return
+        field(target, name)?.set(target, value)
     }
 
     /** @return a rewritten copy, or null when this is not a guest launch. */
