@@ -124,6 +124,29 @@ object GuestContext {
         return null
     }
 
+    /** A Context for the guest Application (not an Activity). */
+    fun contextForApplication(
+        apkPath: String,
+        packageName: String,
+        dataDir: String,
+        libDir: String,
+    ): Context {
+        val resources = resourcesFor(apkPath) ?: Engine.context.resources
+        val loader = runCatching {
+            com.cortex.engine.core.apps.GuestClassLoaders
+                .loaderFor(null, apkPath, dataDir, libDir.ifEmpty { "$dataDir/lib" })
+        }.getOrDefault(Engine.context.classLoader)
+        return GuestContextWrapper(
+            base = Engine.context,
+            guestPackage = packageName,
+            guestResources = resources,
+            guestLoader = loader,
+            guestDataDir = dataDir,
+            guestApkPath = apkPath,
+            guestLibDir = libDir.ifEmpty { "$dataDir/lib" },
+        )
+    }
+
     private fun resourcesFor(apkPath: String): Resources? =
         resourceCache[apkPath] ?: buildResources(apkPath)?.also { resourceCache[apkPath] = it }
 
@@ -171,7 +194,7 @@ object GuestContext {
  * The `Context` a guest activity sees. Only the calls a guest actually uses are
  * overridden; everything else stays the framework's implementation.
  */
-private class GuestContextWrapper(
+internal class GuestContextWrapper(
     base: Context,
     private val guestPackage: String,
     private val guestResources: Resources,

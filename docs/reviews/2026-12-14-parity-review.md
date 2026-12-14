@@ -141,9 +141,14 @@ Acceptance: guest reads its own version/label and resolves its own activities.
 | `EngineInstrumentation.kt` | pass the guest lib dir into `GuestContext.wrap` |
 | `ClientBootstrap.kt` | allow re-attach to a different package; clear stale IO rules on slot reuse; track the attached package |
 | `jni_bridge.cpp` | per-symbol hook result, separate `orig_open64`, return success only when `open`/`openat` is installed |
+| `EngineInstrumentation.kt` | **Step A**: `execStartActivity` rewrites guest components to this slot's stub and carries the original class in the same extras |
+| `GuestApplications.kt` (new) | **Step C (lite)**: builds the guest `Application`, calls `attach`/`attachBaseContext` + `onCreate`, and installs it into the launching Activity via `mApplication` |
+| `GuestContext.kt` | `contextForApplication()` so the guest Application sees guest resources/package/dirs |
 
-Everything else in §3 is left untouched on purpose: those changes need a device
-run and should land as their own phase (B2.x / B5b) with the acceptance tests above.
+Still open on purpose: activity-info rewriting inside `ActivityClientRecord`
+(P0-2), the PMS facade (P0-1/P0-7), the service/job/receiver dispatch (P1-13..15).
+Those need the next phase and a device run; the acceptance tests above define
+when they are done.
 
 ---
 

@@ -2,8 +2,11 @@ package com.cortex.engine.core.activity
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.IBinder
+import com.cortex.engine.api.EngineContract
 import com.cortex.engine.core.EngineLog
 import com.cortex.engine.core.Engine
 import java.lang.reflect.Field
@@ -37,6 +40,40 @@ class EngineInstrumentation : Instrumentation() {
         return super.newActivity(cl, name, intent)
     }
 
+    /**
+     * Guest code calling `startActivity` would otherwise target a component that
+     * only exists in the guest APK, which the host manifest cannot resolve. The
+     * intent is rewritten to this slot's stub activity and the original class
+     * travels in the same extras the launcher uses.
+     */
+    override fun execStartActivity(
+        who: Context?,
+        contextThread: IBinder?,
+        token: IBinder?,
+        target: Activity?,
+        intent: Intent,
+        requestCode: Int,
+        options: Bundle?,
+    ): Instrumentation.ActivityResult? {
+        val config = Engine.clientConfig
+        val component = intent.component
+        if (config != null && component != null && component.packageName == config.packageName) {
+            val guestClass = component.className
+            intent.setClassName(
+                Engine.context.packageName,
+                "com.cortex.engine.stub.ProxyActivity${'$'}P${config.slotId}",
+            )
+            intent.putExtra(GuestIntent.EXTRA_GUEST_CLASS, guestClass)
+            intent.putExtra(GuestIntent.EXTRA_GUEST_PACKAGE, config.packageName)
+            intent.putExtra(GuestIntent.EXTRA_GUEST_APK, config.sourceDir)
+            intent.putExtra(GuestIntent.EXTRA_GUEST_DATA, config.guestDataDir)
+            intent.putExtra(GuestIntent.EXTRA_GUEST_LIB, config.nativeLibDir)
+            intent.putExtra(EngineContract.EXTRA_SLOT_ID, config.slotId)
+            EngineLog.i(tag, "startActivity rewritten: ${config.packageName}/$guestClass -> slot ${config.slotId}")
+        }
+        return super.execStartActivity(who, contextThread, token, target, intent, requestCode, options)
+    }
+
     override fun callActivityOnCreate(activity: Activity, icicle: Bundle?) {
         EngineLog.d(tag, "create ${activity.javaClass.name}")
 
@@ -45,11 +82,10 @@ class EngineInstrumentation : Instrumentation() {
         val apk = GuestIntent.apkPath(intent)
         if (apk != null) {
             val pkg = GuestIntent.guestPackage(intent) ?: activity.packageName
-            GuestContext.wrap(
-                activity, apk, pkg,
-                GuestIntent.dataDir(intent).orEmpty(),
-                GuestIntent.libDir(intent).orEmpty(),
-            )
+            val dataDir = GuestIntent.dataDir(intent).orEmpty()
+            val libDir = GuestIntent.libDir(intent).orEmpty()
+            GuestContext.wrap(activity, apk, pkg, dataDir, libDir)
+            GuestApplications.attachTo(activity, apk, pkg, dataDir, libDir)
         }
 
         super.callActivityOnCreate(activity, icicle)
