@@ -40,6 +40,72 @@ class EngineInstrumentation : Instrumentation() {
         return super.newActivity(cl, name, intent)
     }
 
+    /**
+     * Guest `startActivity` for a component that only exists in the guest APK
+     * would be rejected by the host PackageManager. The intent is rewritten to
+     * this slot's stub and the original class travels in the same extras the
+     * launcher uses.
+     *
+     * Declared with @JvmName because [Instrumentation.execStartActivity] is a
+     * @hide member: the JVM override still happens, kotlinc simply cannot see
+     * the supertype declaration. Forwarding uses the saved original instance.
+     */
+    @JvmName("execStartActivity")
+    fun proxyExecStartActivity(
+        who: Context?,
+        contextThread: IBinder?,
+        token: IBinder?,
+        target: Activity?,
+        intent: Intent,
+        requestCode: Int,
+        options: Bundle?,
+    ): Instrumentation.ActivityResult? {
+        val config = Engine.clientConfig
+        val component = intent.component
+        if (config != null && component != null && component.packageName == config.packageName) {
+            val guestClass = component.className
+            intent.setClassName(
+                Engine.context.packageName,
+                "com.cortex.engine.stub.ProxyActivity${'$'}P${config.slotId}",
+            )
+            intent.putExtra(GuestIntent.EXTRA_GUEST_CLASS, guestClass)
+            intent.putExtra(GuestIntent.EXTRA_GUEST_PACKAGE, config.packageName)
+            intent.putExtra(GuestIntent.EXTRA_GUEST_APK, config.sourceDir)
+            intent.putExtra(GuestIntent.EXTRA_GUEST_DATA, config.guestDataDir)
+            intent.putExtra(GuestIntent.EXTRA_GUEST_LIB, config.nativeLibDir)
+            intent.putExtra(EngineContract.EXTRA_SLOT_ID, config.slotId)
+            EngineLog.i(TAG, "startActivity -> slot ${config.slotId}: $guestClass")
+        }
+
+        val base = ActivityThreadPatcher.originalInstrumentation()
+        if (base == null) {
+            EngineLog.w(TAG, "no original instrumentation; startActivity not forwarded")
+            return null
+        }
+        return try {
+            val method = Instrumentation::class.java.getDeclaredMethod(
+                "execStartActivity",
+                Context::class.java,
+                IBinder::class.java,
+                IBinder::class.java,
+                Activity::class.java,
+                Intent::class.java,
+                Int::class.javaPrimitiveType,
+                Bundle::class.java,
+            )
+            method.isAccessible = true
+            method.invoke(
+                base, who, contextThread, token, target, intent, requestCode, options,
+            ) as? Instrumentation.ActivityResult
+        } catch (t: Throwable) {
+            EngineLog.w(
+                TAG,
+                "execStartActivity forward failed (${t.javaClass.simpleName}: ${t.message})",
+            )
+            null
+        }
+    }
+
     override fun callActivityOnCreate(activity: Activity, icicle: Bundle?) {
         EngineLog.d(tag, "create ${activity.javaClass.name}")
 

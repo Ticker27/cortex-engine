@@ -47,6 +47,9 @@ object ClientBootstrap {
             Engine.io.clear()
         }
 
+        // Must happen before any reflective framework call below.
+        HiddenApi.unseal()
+
         Engine.clientConfig = config
         attached = true
         attachedPackage = config.packageName
