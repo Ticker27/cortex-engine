@@ -20,6 +20,10 @@ object ClientBootstrap {
     var attached: Boolean = false
         private set
 
+    /** Package the slot is currently serving; null until first attach. */
+    @Volatile
+    private var attachedPackage: String? = null
+
     /** Called from `Application.attachBaseContext` in a CLIENT process. */
     fun awaitAttach() {
         EngineLog.i(TAG, "process ${Engine.processName} waiting for attach")
@@ -30,13 +34,22 @@ object ClientBootstrap {
             EngineLog.e(TAG, "attach rejected: contract mismatch ($config)")
             return
         }
-        if (attached) {
-            EngineLog.w(TAG, "attach ignored: already attached to ${Engine.clientConfig?.packageName}")
+        val previous = attachedPackage
+        if (attached && previous == config.packageName) {
+            EngineLog.w(TAG, "attach ignored: already attached to $previous")
             return
+        }
+        if (attached) {
+            // Slot reuse: the process keeps running but serves another app. Every
+            // rule and loader from the previous generation must go, otherwise the
+            // new guest sees the old guest's paths (longest-prefix wins).
+            EngineLog.w(TAG, "slot reuse: $previous -> ${config.packageName}, clearing rules")
+            Engine.io.clear()
         }
 
         Engine.clientConfig = config
         attached = true
+        attachedPackage = config.packageName
 
         Native.init(android.os.Build.VERSION.SDK_INT)
         installGuestPathRules(config)
@@ -88,6 +101,7 @@ object ClientBootstrap {
 
     internal fun reset() {
         attached = false
+        attachedPackage = null
         ActivityThreadPatcher.restore()
     }
 }

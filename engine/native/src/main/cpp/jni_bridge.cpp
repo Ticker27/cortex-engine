@@ -91,6 +91,7 @@ int hook_faccessat(int dirfd, const char* pathname, int mode, int flags) {
     return static_cast<int>(syscall(__NR_faccessat, dirfd, translated.c_str(), mode, flags));
 }
 
+static int (*orig_open64)(const char*, int, ...) = nullptr;
 static int (*orig_mkdirat)(int, const char*, mode_t) = nullptr;
 
 int hook_mkdirat(int dirfd, const char* pathname, mode_t mode) {
@@ -171,20 +172,26 @@ void jni_clear(JNIEnv*, jclass) { cortex::io::clear(); }
 jint jni_rule_count(JNIEnv*, jclass) { return static_cast<jint>(cortex::io::size()); }
 
 jboolean jni_install_hooks(JNIEnv*, jclass) {
-    bool ok = installOne("openat", reinterpret_cast<void*>(&hook_openat),
-                         reinterpret_cast<void**>(&orig_openat));
-    ok |= installOne("open", reinterpret_cast<void*>(&hook_open),
-                     reinterpret_cast<void**>(&orig_open));
-    ok |= installOne("open64", reinterpret_cast<void*>(&hook_open),
-                     reinterpret_cast<void**>(&orig_open));
-    ok |= installOne("faccessat", reinterpret_cast<void*>(&hook_faccessat),
-                     reinterpret_cast<void**>(&orig_faccessat));
-    ok |= installOne("mkdirat", reinterpret_cast<void*>(&hook_mkdirat),
-                     reinterpret_cast<void**>(&orig_mkdirat));
-    ok |= installOne("statx", reinterpret_cast<void*>(&hook_statx),
-                     reinterpret_cast<void**>(&orig_statx));
-    LOGI("installHooks: %s (sdk=%d)", ok ? "partial" : "none", g_sdk);
-    return ok ? JNI_TRUE : JNI_FALSE;
+    // Tracked individually: the previous OR-aggregation reported success when
+    // only mkdirat installed, leaving File I/O completely unredirected.
+    const bool openatOk = installOne("openat", reinterpret_cast<void*>(&hook_openat),
+                                     reinterpret_cast<void**>(&orig_openat));
+    const bool openOk = installOne("open", reinterpret_cast<void*>(&hook_open),
+                                   reinterpret_cast<void**>(&orig_open));
+    const bool open64Ok = installOne("open64", reinterpret_cast<void*>(&hook_open),
+                                     reinterpret_cast<void**>(&orig_open64));
+    const bool faccessatOk = installOne("faccessat", reinterpret_cast<void*>(&hook_faccessat),
+                                        reinterpret_cast<void**>(&orig_faccessat));
+    const bool mkdiratOk = installOne("mkdirat", reinterpret_cast<void*>(&hook_mkdirat),
+                                      reinterpret_cast<void**>(&orig_mkdirat));
+    const bool statxOk = installOne("statx", reinterpret_cast<void*>(&hook_statx),
+                                    reinterpret_cast<void**>(&orig_statx));
+
+    LOGI("installHooks sdk=%d openat=%d open=%d open64=%d faccessat=%d mkdirat=%d statx=%d",
+         g_sdk, openatOk, openOk, open64Ok, faccessatOk, mkdiratOk, statxOk);
+
+    // A hook set without open()/openat() cannot redirect anything.
+    return (openOk || openatOk) ? JNI_TRUE : JNI_FALSE;
 }
 
 void jni_set_callback(JNIEnv* env, jclass, jobject callback) {

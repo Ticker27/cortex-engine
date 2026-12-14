@@ -34,7 +34,13 @@ object GuestContext {
 
     private val resourceCache = ConcurrentHashMap<String, Resources>()
 
-    fun wrap(activity: Activity, apkPath: String, packageName: String, dataDir: String): Boolean {
+    fun wrap(
+        activity: Activity,
+        apkPath: String,
+        packageName: String,
+        dataDir: String,
+        libDir: String = "",
+    ): Boolean {
         if (apkPath.isEmpty()) {
             EngineLog.w(TAG, "no apk path, keeping host context")
             return false
@@ -47,7 +53,7 @@ object GuestContext {
 
         val loader = runCatching {
             com.cortex.engine.core.apps.GuestClassLoaders
-                .loaderFor(null, apkPath, dataDir, "$dataDir/lib")
+                .loaderFor(null, apkPath, dataDir, libDir.ifEmpty { "$dataDir/lib" })
         }.onFailure { EngineLog.e(TAG, "guest loader failed", it) }.getOrNull()
 
         val wrapper = GuestContextWrapper(
@@ -56,6 +62,8 @@ object GuestContext {
             guestResources = resources,
             guestLoader = loader ?: activity.classLoader,
             guestDataDir = dataDir,
+            guestApkPath = apkPath,
+            guestLibDir = libDir.ifEmpty { "$dataDir/lib" },
         )
 
         return attachBase(activity, wrapper, packageName)
@@ -79,6 +87,14 @@ object GuestContext {
             fieldInHierarchy(activity.javaClass, "mThemeResource")?.apply {
                 isAccessible = true
                 setInt(activity, 0)
+            }
+            // ContextThemeWrapper caches the Resources built from the old base.
+            // Leaving mResources set makes getResources() keep returning the
+            // host table even after mBase is swapped (ResourcesNotFound at the
+            // first guest layout inflate).
+            fieldInHierarchy(activity.javaClass, "mResources")?.apply {
+                isAccessible = true
+                set(activity, null)
             }
             true
         }.onFailure { EngineLog.e(TAG, "mBase swap failed", it) }.getOrDefault(false)
@@ -161,13 +177,17 @@ private class GuestContextWrapper(
     private val guestResources: Resources,
     private val guestLoader: ClassLoader,
     private val guestDataDir: String,
+    private val guestApkPath: String,
+    private val guestLibDir: String,
 ) : ContextWrapper(base) {
 
     private val guestAppInfo: ApplicationInfo by lazy {
         ApplicationInfo().apply {
             packageName = guestPackage
-            sourceDir = guestDataDir
+            sourceDir = guestApkPath
+            publicSourceDir = guestApkPath
             dataDir = guestDataDir
+            nativeLibraryDir = guestLibDir
         }
     }
 

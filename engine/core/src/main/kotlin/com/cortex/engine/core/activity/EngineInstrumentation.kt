@@ -45,7 +45,11 @@ class EngineInstrumentation : Instrumentation() {
         val apk = GuestIntent.apkPath(intent)
         if (apk != null) {
             val pkg = GuestIntent.guestPackage(intent) ?: activity.packageName
-            GuestContext.wrap(activity, apk, pkg, GuestIntent.dataDir(intent).orEmpty())
+            GuestContext.wrap(
+                activity, apk, pkg,
+                GuestIntent.dataDir(intent).orEmpty(),
+                GuestIntent.libDir(intent).orEmpty(),
+            )
         }
 
         super.callActivityOnCreate(activity, icicle)
