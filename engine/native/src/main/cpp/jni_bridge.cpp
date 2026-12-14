@@ -1,4 +1,5 @@
 #include <jni.h>
+#include <vector>
 
 #include <cerrno>
 #include <dlfcn.h>
@@ -204,6 +205,143 @@ void jni_set_callback(JNIEnv* env, jclass, jobject callback) {
     }
 }
 
+
+// ---------------------------------------------------------------------------
+// JNI reflection bridge.
+//
+// ART's hidden-API policy filters Java reflection, not JNI. Field/method IDs
+// resolved here are therefore reachable on builds where the Kotlin reflection
+// returns NoSuchField/NoSuchMethod (observed on API 36).
+// ---------------------------------------------------------------------------
+
+static std::vector<jclass> class_chain(JNIEnv* env, jclass cls) {
+    std::vector<jclass> chain;
+    jclass cur = cls;
+    while (cur != nullptr) {
+        chain.push_back(cur);
+        jclass sup = env->GetSuperclass(cur);
+        if (sup == nullptr) break;
+        cur = sup;
+    }
+    return chain;
+}
+
+static jfieldID find_field(JNIEnv* env, jobject target, const char* name,
+                           jobjectArray signatures) {
+    if (target == nullptr || signatures == nullptr) return nullptr;
+    jclass cls = env->GetObjectClass(target);
+    const jsize count = env->GetArrayLength(signatures);
+    auto chain = class_chain(env, cls);
+    jfieldID found = nullptr;
+    for (jsize i = 0; i < count && found == nullptr; ++i) {
+        auto sig = static_cast<jstring>(env->GetObjectArrayElement(signatures, i));
+        if (sig == nullptr) continue;
+        const char* chars = env->GetStringUTFChars(sig, nullptr);
+        for (jclass c : chain) {
+            found = env->GetFieldID(c, name, chars);
+            if (found != nullptr) break;
+            env->ExceptionClear();
+        }
+        env->ReleaseStringUTFChars(sig, chars);
+        env->DeleteLocalRef(sig);
+    }
+    return found;
+}
+
+extern "C" JNIEXPORT jobject JNICALL jni_get_field(JNIEnv* env, jclass, jobject target,
+                                                  jstring jname, jobjectArray jsigs) {
+    const char* name = env->GetStringUTFChars(jname, nullptr);
+    jfieldID id = find_field(env, target, name, jsigs);
+    env->ReleaseStringUTFChars(jname, name);
+    if (id == nullptr) return nullptr;
+    return env->GetObjectField(target, id);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL jni_set_field(JNIEnv* env, jclass, jobject target,
+                                                    jstring jname, jobjectArray jsigs,
+                                                    jobject value) {
+    const char* name = env->GetStringUTFChars(jname, nullptr);
+    jfieldID id = find_field(env, target, name, jsigs);
+    env->ReleaseStringUTFChars(jname, name);
+    if (id == nullptr) return JNI_FALSE;
+    env->SetObjectField(target, id, value);
+    return JNI_TRUE;
+}
+
+static std::vector<jvalue> to_jvalues(JNIEnv* env, jobjectArray args) {
+    std::vector<jvalue> values;
+    if (args == nullptr) return values;
+    const jsize n = env->GetArrayLength(args);
+    values.resize(static_cast<size_t>(n));
+    for (jsize i = 0; i < n; ++i) {
+        values[static_cast<size_t>(i)].l = env->GetObjectArrayElement(args, i);
+    }
+    return values;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL jni_call_static_void(JNIEnv* env, jclass, jclass target,
+                                                          jstring jname, jstring jsig,
+                                                          jobjectArray args) {
+    const char* name = env->GetStringUTFChars(jname, nullptr);
+    const char* sig = env->GetStringUTFChars(jsig, nullptr);
+    jmethodID id = env->GetStaticMethodID(target, name, sig);
+    env->ReleaseStringUTFChars(jname, name);
+    env->ReleaseStringUTFChars(jsig, sig);
+    if (id == nullptr) {
+        env->ExceptionClear();
+        return JNI_FALSE;
+    }
+    auto values = to_jvalues(env, args);
+    env->CallStaticVoidMethodA(target, id, values.empty() ? nullptr : values.data());
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        return JNI_FALSE;
+    }
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jobject JNICALL jni_call_object(JNIEnv* env, jclass, jobject target,
+                                                     jstring jname, jstring jsig,
+                                                     jobjectArray args) {
+    const char* name = env->GetStringUTFChars(jname, nullptr);
+    const char* sig = env->GetStringUTFChars(jsig, nullptr);
+    jmethodID id = env->GetMethodID(env->GetObjectClass(target), name, sig);
+    env->ReleaseStringUTFChars(jname, name);
+    env->ReleaseStringUTFChars(jsig, sig);
+    if (id == nullptr) {
+        env->ExceptionClear();
+        return nullptr;
+    }
+    auto values = to_jvalues(env, args);
+    jobject result = env->CallObjectMethodA(target, id, values.empty() ? nullptr : values.data());
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        return nullptr;
+    }
+    return result;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL jni_call_void(JNIEnv* env, jclass, jobject target,
+                                                   jstring jname, jstring jsig,
+                                                   jobjectArray args) {
+    const char* name = env->GetStringUTFChars(jname, nullptr);
+    const char* sig = env->GetStringUTFChars(jsig, nullptr);
+    jmethodID id = env->GetMethodID(env->GetObjectClass(target), name, sig);
+    env->ReleaseStringUTFChars(jname, name);
+    env->ReleaseStringUTFChars(jsig, sig);
+    if (id == nullptr) {
+        env->ExceptionClear();
+        return JNI_FALSE;
+    }
+    auto values = to_jvalues(env, args);
+    env->CallVoidMethodA(target, id, values.empty() ? nullptr : values.data());
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        return JNI_FALSE;
+    }
+    return JNI_TRUE;
+}
+
 // JNINativeMethod stores non-const char*; the literals below are never written.
 #define CORTEX_JNI(name, sig, fn) \
     { const_cast<char*>(name), const_cast<char*>(sig), reinterpret_cast<void*>(fn) }
@@ -218,6 +356,21 @@ const JNINativeMethod kMethods[] = {
         CORTEX_JNI("nativeIoRuleCount", "()I", &jni_rule_count),
         CORTEX_JNI("nativeInstallHooks", "()Z", &jni_install_hooks),
         CORTEX_JNI("nativeSetCallback", "(Ljava/lang/Object;)V", &jni_set_callback),
+        CORTEX_JNI("nativeGetField",
+                   "(Ljava/lang/Object;Ljava/lang/String;[Ljava/lang/String;)Ljava/lang/Object;",
+                   &jni_get_field),
+        CORTEX_JNI("nativeSetField",
+                   "(Ljava/lang/Object;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/Object;)Z",
+                   &jni_set_field),
+        CORTEX_JNI("nativeCallStaticVoid",
+                   "(Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/Object;)Z",
+                   &jni_call_static_void),
+        CORTEX_JNI("nativeCallObject",
+                   "(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/Object;",
+                   &jni_call_object),
+        CORTEX_JNI("nativeCallVoid",
+                   "(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/Object;)Z",
+                   &jni_call_void),
 };
 
 }  // namespace

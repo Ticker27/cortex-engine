@@ -40,8 +40,13 @@ object LaunchRecordPatch {
         synchronized(this) {
             if (installed) return true
             return try {
-                val handler = field(thread, "mH") as? Handler
-                    ?: return fail("ActivityThread.mH not found")
+                val handler = (
+                    com.cortex.engine.core.Native.getField(
+                        thread,
+                        "mH",
+                        arrayOf("Landroid/os/Handler;", "Landroid/app/ActivityThread\$H;"),
+                    ) ?: field(thread, "mH")
+                    ) as? Handler ?: return fail("ActivityThread.mH not found")
                 val callbackField = Handler::class.java.getDeclaredField("mCallback")
                 callbackField.isAccessible = true
                 val previous = callbackField.get(handler) as? Handler.Callback
@@ -110,6 +115,7 @@ object LaunchRecordPatch {
             copy.applicationInfo = ai
         }
         intent.component = ComponentName(guestPkg, guestClass)
+        EngineLog.i(TAG, "launch record rewritten -> $guestPkg/$guestClass")
         return copy
     }
 

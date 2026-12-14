@@ -55,6 +55,39 @@ object Native {
         if (available) nativeSetCallback(callback)
     }
 
+    // --- JNI reflection bridge (not subject to hidden-API filtering) ---------
+
+    fun getField(target: Any, name: String, signatures: Array<String>): Any? =
+        if (available) nativeGetField(target, name, signatures) else null
+
+    fun setField(
+        target: Any,
+        name: String,
+        signatures: Array<String>,
+        value: Any?,
+    ): Boolean = available && nativeSetField(target, name, signatures, value)
+
+    fun callStaticVoid(
+        target: Class<*>,
+        name: String,
+        signature: String,
+        args: Array<Any?>? = null,
+    ): Boolean = available && nativeCallStaticVoid(target, name, signature, args)
+
+    fun callObject(
+        target: Any,
+        name: String,
+        signature: String,
+        args: Array<Any?>? = null,
+    ): Any? = if (available) nativeCallObject(target, name, signature, args) else null
+
+    fun callVoid(
+        target: Any,
+        name: String,
+        signature: String,
+        args: Array<Any?>? = null,
+    ): Boolean = available && nativeCallVoid(target, name, signature, args)
+
     // --- native -------------------------------------------------------------
 
     private external fun nativeInit(sdkInt: Int): Boolean
@@ -66,4 +99,29 @@ object Native {
     private external fun nativeIoRuleCount(): Int
     private external fun nativeInstallHooks(): Boolean
     private external fun nativeSetCallback(callback: Any?)
+    private external fun nativeGetField(target: Any, name: String, signatures: Array<String>): Any?
+    private external fun nativeSetField(
+        target: Any,
+        name: String,
+        signatures: Array<String>,
+        value: Any?,
+    ): Boolean
+    private external fun nativeCallStaticVoid(
+        target: Class<*>,
+        name: String,
+        signature: String,
+        args: Array<Any?>?,
+    ): Boolean
+    private external fun nativeCallObject(
+        target: Any,
+        name: String,
+        signature: String,
+        args: Array<Any?>?,
+    ): Any?
+    private external fun nativeCallVoid(
+        target: Any,
+        name: String,
+        signature: String,
+        args: Array<Any?>?,
+    ): Boolean
 }

@@ -27,6 +27,26 @@ object HiddenApi {
             if (isUnsealed) return true
             isUnsealed = try {
                 val vmRuntime = Class.forName("dalvik.system.VMRuntime")
+                val prefixes = arrayOf(
+                    "L",
+                    "Landroid/app/",
+                    "Landroid/app/ActivityThread",
+                    "Landroid/app/Instrumentation",
+                    "Landroid/app/Application",
+                    "Landroid/content/",
+                    "Landroid/os/",
+                    "Lcom/android/",
+                )
+                if (Native.callStaticVoid(
+                        vmRuntime,
+                        "setHiddenApiExemptions",
+                        "([Ljava/lang/String;)V",
+                        arrayOf<Any?>(prefixes),
+                    )
+                ) {
+                    EngineLog.i(TAG, "hidden API exemptions installed (jni)")
+                    return true
+                }
                 val runtime = vmRuntime.getDeclaredMethod("getRuntime").invoke(null)
                     ?: return false.also { EngineLog.w(TAG, "VMRuntime.getRuntime() = null") }
                 val setter = vmRuntime.getDeclaredMethod(

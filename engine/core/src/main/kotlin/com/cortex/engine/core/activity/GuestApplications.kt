@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import com.cortex.engine.core.Engine
 import com.cortex.engine.core.EngineLog
+import com.cortex.engine.core.Native
 import com.cortex.engine.core.apps.GuestClassLoaders
 import java.lang.reflect.Field
 import java.util.concurrent.ConcurrentHashMap
