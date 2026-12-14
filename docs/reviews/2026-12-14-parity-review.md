@@ -1,10 +1,9 @@
-# Parity review — Cortex Engine vs the reference engine (`snake`/`snakx`)
+# Parity review — Cortex Engine vs the reference engine
 
 Date: 2026-12-14
 Scope: 3,202 lines of Kotlin/C++ (engine api/core/stub/native), host bridge, CI.
 Method: static read of the tree at `97078d8` + comparison against the reference
-engine's mechanisms recovered from `SNAKE.apk` (Ghidra/blutter analysis, see the
-`snake-ghidra-kit` report). No device run was performed for this review.
+engine's mechanisms recovered from the reference APK (static analysis only). No device run was performed for this review.
 
 CI at the time of review: audit ✅, engine AAR ✅, Flutter host APK ✅ — the tree
 builds; the failures below are runtime-semantic, not compiler errors.
@@ -18,7 +17,7 @@ The **plumbing is correct**: slot processes wake through a provider before
 native IO rules redirect `open/openat`, and B3/B4/B5 probes are verified on device.
 
 A **real third-party app cannot run yet**. The missing pieces are exactly the ones
-the reference engine implements in `jv0`/`dv0`/`qv0` (bindApplication, PMS facade,
+the reference engine implements in its client/server/PMS facades (bindApplication, PMS facade,
 activity-info rewriting, intent proxying). Today the engine can host a probe
 activity; it cannot host an app that touches `PackageManager`, starts a second
 activity, or inflates its own resources.
@@ -47,16 +46,16 @@ Legend: ✅ present · ⚠ present but incomplete · ❌ missing.
 | Mechanism (reference) | Reference implementation | Cortex | State |
 |---|---|---|---|
 | Multi-slot process pool | `:p0..:p3` + 16 stub components | manifest + `SlotAllocatorImpl` | ⚠ allocator not used by launch |
-| Provider-based bootstrap | `ProxyContentProvider` + `_Engine_|_init_process_` | `ProxyContentProvider` + `engine.v1.attach` | ✅ |
-| Binder bus / service locator | `SystemCallProvider` `call("VM")` → `_S_|_server_` | `SystemCallProvider` `engine.v1.resolve` | ✅ (safer: not exported) |
-| Server managers | `dv0` + `qv0` (26 PMS methods) | `EngineServer` → `PingBinder` per name | ❌ stub only |
+| Provider-based bootstrap | `ProxyContentProvider` + reference bootstrap method | `ProxyContentProvider` + `engine.v1.attach` | ✅ |
+| Binder bus / service locator | `SystemCallProvider` `call("VM")` → reference binder key | `SystemCallProvider` `engine.v1.resolve` | ✅ (safer: not exported) |
+| Server managers | reference server + reference PMS facade (26 PMS methods) | `EngineServer` → `PingBinder` per name | ❌ stub only |
 | bindApplication / guest `Application` | `jv0.O2`, `LoadedApk` injection | — | ❌ |
 | Activity instance swap | `Instrumentation` + `ActivityClientRecord` patch | `ActivityThreadPatcher` + `EngineInstrumentation` | ⚠ instance only |
 | ActivityInfo / Intent rewrite | `ActivityInfo` + `r.intent` patched before launch | — | ❌ |
 | Guest `startActivity` proxy | ATMS/`Instrumentation.execStartActivity` rewrite | — | ❌ |
-| Path redirection | `z10` + native `awl/aior` | `IoPolicyImpl` + inline hooks | ⚠ open/openat only |
+| Path redirection | reference path table + native `awl/aior` | `IoPolicyImpl` + inline hooks | ⚠ open/openat only |
 | Guest resources | `AssetManager` per package | `GuestContext` (mBase/mResources) | ⚠ mResources fixed now |
-| PMS facade for guest | `qv0` | — | ❌ |
+| PMS facade for guest | reference PMS facade | — | ❌ |
 | Service/Job/Broadcast hosting | `ProxyService`/`ProxyJobService` dispatch | `ProxyBridge.onBindService` returns null | ❌ |
 | Pending-intent forwarding | `ProxyPendingActivity` → `startActivity(target)` | `ProxyPendingActivity.onCreate` → `finish()` | ❌ |
 | Guest package install | `AppInstaller`/`PackageRepository` | same | ✅ |
@@ -89,7 +88,7 @@ Legend: ✅ present · ⚠ present but incomplete · ❌ missing.
 | 11 | `SlotAllocatorImpl` | `acquire()`/`release()` are never called; `MainActivity.launch` uses the caller-supplied slot | Acquire in the launch bridge, release on `onDestroy`/process death |
 | 12 | `GuestLauncher.launch` | Uses `activities.first()`; may pick a splash/alias instead of the launcher entry | Resolve `ACTION_MAIN`/`CATEGORY_LAUNCHER` from the archive `PackageInfo` |
 | 13 | `ProxyBridge` | `onBindService` returns null; `onStartJob` false → guest services/jobs dead | Implement bind/start dispatch through `ClientBinder` |
-| 14 | `ProxyPendingActivity` | Finishes instead of forwarding the pending intent (reference `ql0`) | Read target intent + `startActivity` |
+| 14 | `ProxyPendingActivity` | Finishes instead of forwarding the pending intent (reference pending-intent record) | Read target intent + `startActivity` |
 | 15 | `ProxyBroadcastReceiver` | Logs and finishes; no guest dispatch | Route through `ClientBinder` |
 
 ### P2 — cosmetic / future
