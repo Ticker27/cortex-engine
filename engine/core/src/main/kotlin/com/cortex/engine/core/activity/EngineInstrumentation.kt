@@ -99,7 +99,7 @@ class EngineInstrumentation : Instrumentation() {
             ) as? Instrumentation.ActivityResult
         } catch (t: Throwable) {
             EngineLog.w(
-                TAG,
+                tag,
                 "execStartActivity forward failed (${t.javaClass.simpleName}: ${t.message})",
             )
             null
