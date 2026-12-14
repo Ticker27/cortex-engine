@@ -74,12 +74,12 @@ class EngineInstrumentation : Instrumentation() {
             intent.putExtra(GuestIntent.EXTRA_GUEST_DATA, config.guestDataDir)
             intent.putExtra(GuestIntent.EXTRA_GUEST_LIB, config.nativeLibDir)
             intent.putExtra(EngineContract.EXTRA_SLOT_ID, config.slotId)
-            EngineLog.i(TAG, "startActivity -> slot ${config.slotId}: $guestClass")
+            EngineLog.i(tag, "startActivity -> slot ${config.slotId}: $guestClass")
         }
 
         val base = ActivityThreadPatcher.originalInstrumentation()
         if (base == null) {
-            EngineLog.w(TAG, "no original instrumentation; startActivity not forwarded")
+            EngineLog.w(tag, "no original instrumentation; startActivity not forwarded")
             return null
         }
         return try {
