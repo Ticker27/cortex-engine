@@ -49,6 +49,7 @@ object ActivityThreadPatcher {
                 val proxy = EngineInstrumentation().also { it.inheritFrom(current) }
                 field.set(thread, proxy)
                 original = current
+                LaunchRecordPatch.install(thread)
                 installed = true
                 EngineLog.i(TAG, "instrumentation replaced (${current.javaClass.name} -> engine)")
                 return true

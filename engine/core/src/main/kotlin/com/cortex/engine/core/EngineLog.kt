@@ -25,9 +25,28 @@ object EngineLog {
     @Volatile
     private var sink: File? = null
 
+    @Volatile
+    private var mirror: File? = null
+
+    @Volatile
+    private var proc: String = "?"
+
+    fun setProcess(name: String) {
+        if (name.isNotEmpty()) proc = name.substringAfterLast(':').ifEmpty { name }
+    }
+
     fun install(context: Context) {
         val dir = File(context.filesDir, "virtual/logs").apply { mkdirs() }
         sink = File(dir, "engine.log")
+        // Adb can pull the app-specific external dir without root/run-as, which
+        // is the only way to read a slot process after it died.
+        runCatching {
+            val ext = context.getExternalFilesDir(null)
+            if (ext != null) {
+                val logs = File(ext, "logs").apply { mkdirs() }
+                mirror = File(logs, "engine.log")
+            }
+        }
     }
 
     fun d(tag: String, message: String, error: Throwable? = null) = record(tag, 'D', message, error)
@@ -36,7 +55,7 @@ object EngineLog {
     fun e(tag: String, message: String, error: Throwable? = null) = record(tag, 'E', message, error)
 
     private fun record(tag: String, level: Char, message: String, error: Throwable?) {
-        val line = "${time.format(Date())} $level/$tag: $message"
+        val line = "${time.format(Date())} $level/${proc}/$tag: $message"
         synchronized(ring) {
             if (ring.size == CAPACITY) ring.removeFirst()
             ring.addLast(line)
@@ -49,12 +68,12 @@ object EngineLog {
             else -> Log.e(tag, message, error)
         }
 
-        val file = sink ?: return
-        runCatching {
-            if (file.length() > FILE_LIMIT_BYTES) file.delete()
-            file.appendText(line + "\n")
-            if (error != null) {
-                file.appendText(Log.getStackTraceString(error) + "\n")
+        val extra = if (error != null) Log.getStackTraceString(error) else null
+        for (file in listOfNotNull(sink, mirror)) {
+            runCatching {
+                if (file.length() > FILE_LIMIT_BYTES) file.delete()
+                file.appendText(line + "\n")
+                if (extra != null) file.appendText(extra + "\n")
             }
         }
     }
@@ -70,4 +89,6 @@ object EngineLog {
     }
 
     fun file(): File? = sink
+
+    fun mirrorFile(): File? = mirror
 }
