@@ -23,14 +23,20 @@ android {
                 ?: "arm64-v8a").split(",")
         }
 
-        // libvcore.so from the repo-level native/ tree (single source).
+        // Per-variant CMake flags. The CMakeLists path itself belongs to the
+        // module-level externalNativeBuild below (Android docs, AGP 8.7 DSL).
         externalNativeBuild {
             cmake {
-                // AGP 8.7: CMakeOptions.path is a Property<String> (val).
-                path.set(file("../../../../native/CMakeLists.txt").absolutePath)
                 arguments += "-DANDROID_STL=c++_static"
                 cppFlags += "-std=c++17"
             }
+        }
+    }
+
+    // libvcore.so from the repo-level native/ tree (single source of truth).
+    externalNativeBuild {
+        cmake {
+            path = file("../../../../native/CMakeLists.txt")
         }
     }
 
