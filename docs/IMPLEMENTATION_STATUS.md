@@ -13,7 +13,7 @@
 | 02 | Flutter Host + Kotlin Host Controller | **PARTIAL** | Flutter shell + typed channel implemented; ยังไม่มี device test / Activity recreation test |
 | 03 | Isolated Engine Service + AIDL | **PARTIAL** | `:engine` service, AIDL typed contract, Binder client + death handling implemented; ยังไม่มีหลักฐาน PID ต่างกันบนเครื่องจริง — **device bug 2026-12-27:** ผู้ใช้ติดตั้งแล้วเห็น `UNAVAILABLE (bind timeout)`; แก้แล้วในรอบถัดไป (กัน native load พัง process + rebind หลังหลุด + diagnostics บน UI) รอติดตั้งซ้ำบนเครื่องจริงเพื่อยืนยัน |
 | 04 | C ABI + JNI + `libvcore.so` | **PARTIAL (emulator-verified)** | `libvcore.so` โหลดจาก `base.apk!/lib/arm64-v8a/` บน emulator สำเร็จ (`nativeLoadError=null`, JNI_OnLoad/RegisterNatives ผ่าน) และ `initialize` คืน `OK` ผ่าน JNI จริง; session operations ผ่าน JNI ยังต้องพิสูจน์ครบวงจร |
-| 05 | Engine/session lifecycle + event bridge | **PARTIAL (core only)** | Core lifecycle + native event envelope + tests เสร็จ; ขาด AIDL queue/backpressure และ race tests ตาม PR-05.3/05.4 |
+| 05 | Engine/session lifecycle + event bridge | **PARTIAL (core + emulator)** | Core lifecycle + native event envelope + 46 host tests เสร็จ; บน emulator พิสูจน์ create/invalid-transition/stop/destroy + event ordering ผ่าน UI แล้ว (ภาพ 2026-12-28 03:41) — valid `RUNNING→PAUSED→RUNNING` cycle บนอุปกรณ์, AIDL queue/backpressure และ race tests ตาม PR-05.3/05.4 ยังไม่ทำ |
 | 06 | VFS + metadata durability | **NOT STARTED** | มีเฉพาะ schema baseline ที่ `storage/schema/` |
 | 07 | Managed package registry/guest | **NOT STARTED** | มีเฉพาะ descriptor schema + validator ที่ `guest/manifest/` (validate ตัวอย่างผ่าน) |
 | 08–10 | Isolation, hardening, release eng. | **NOT STARTED** | โปรดอ่าน `docs/phases/phase-08…10-*.md` ประกอบ |
@@ -95,9 +95,12 @@ Binder death + reconnect (kill engine PID), Activity recreation,
 ## Next steps (ตามลำดับ Phase ในสเปก)
 
 1. เจ้าของโครงการยืนยัน ADR-001…008 (โดยเฉพาะ SDK/ABI ใน ADR-008)
-2. ดาวน์โหลด artifact จาก GitHub Actions ไปติดตั้งบนเครื่องจริง
-   บันทึกหลักฐาน: PID ของ host vs `:engine`, bind/status/callback,
-   Binder death (kill engine process), create→destroy session ครบวงจร
+2. ทดสอบบน emulator/เครื่องจริงส่วนที่เหลือจากหลักฐาน 2026-12-28:
+   valid cycle บนอุปกรณ์ — `Create → Start (RUNNING) → Pause (PAUSED) →
+   Resume (RUNNING) → State → Stop → Destroy` (รอบ 03:41 ผู้ใช้กด Pause/Resume
+   ก่อน Start จึงได้ `INVALID_STATE` แทน ซึ่งถูกต้องแต่ยังไม่ครอบคลุม valid cycle),
+   Binder death (kill engine PID แล้ว Initialize ใหม่ต้อง rebind PID ใหม่),
+   และ Activity recreation โดยไม่เกิด listener ซ้ำ
 3. เปิด Phase 05 PR-05.3: ผูก native event callback → bounded AIDL queue
    พร้อม backpressure policy และ race tests
 4. Phase 06: VFS implementation ตาม schema ที่วางไว้ + path-safety/quota/recovery tests
