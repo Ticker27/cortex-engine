@@ -26,7 +26,8 @@ android {
         // libvcore.so from the repo-level native/ tree (single source).
         externalNativeBuild {
             cmake {
-                path = file("../../../../native/CMakeLists.txt")
+                // AGP 8.7: CMakeOptions.path is a Property<String> (val).
+                path.set(file("../../../../native/CMakeLists.txt").absolutePath)
                 arguments += "-DANDROID_STL=c++_static"
                 cppFlags += "-std=c++17"
             }
