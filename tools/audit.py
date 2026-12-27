@@ -60,6 +60,8 @@ REQUIRED_FILES = [
     "apps/host/android/app/src/main/kotlin/com/cortex/engine/VortexEngineService.kt",
     "apps/host/android/app/src/main/kotlin/com/cortex/engine/EngineClient.kt",
     "apps/host/android/app/src/main/kotlin/com/cortex/engine/NativeEngine.kt",
+    "apps/host/android/app/src/main/kotlin/com/cortex/engine/EventQueue.kt",
+    "apps/host/android/app/src/test/java/com/cortex/engine/EventQueueTest.kt",
     "apps/host/android/app/src/main/aidl/com/cortex/engine/IVortexEngineService.aidl",
     "apps/host/android/app/src/main/aidl/com/cortex/engine/IVortexEventCallback.aidl",
     "guest/manifest/vortex-workload.schema.json",

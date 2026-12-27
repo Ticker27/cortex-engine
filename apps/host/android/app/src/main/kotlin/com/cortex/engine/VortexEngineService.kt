@@ -30,14 +30,55 @@ class VortexEngineService : Service() {
     private val callbacks = CopyOnWriteArrayList<IVortexEventCallback>()
     private val sequence = AtomicLong(1)
 
+    // Phase 05 bounded event queue (§10): Binder threads only enqueue
+    // (non-blocking); a single dispatcher thread delivers in FIFO order, so a
+    // slow/dead callback can never stall lifecycle calls or reorder events.
+    // Overflow policy lives in BoundedEventQueue (drop-oldest, counted).
+    private data class QueuedEvent(
+        val eventType: String,
+        val detail: String,
+        val seq: Long,
+        val timestampNanos: Long,
+    )
+
+    private val eventQueue = BoundedEventQueue<QueuedEvent>(EVENT_QUEUE_CAPACITY)
+
+    private val dispatcherThread = Thread(::dispatchLoop, "vortex-event-dispatcher")
+
     private fun emit(eventType: String, detail: String) {
-        val seq = sequence.getAndIncrement()
-        val now = SystemClock.elapsedRealtimeNanos()
-        for (callback in callbacks) {
-            try {
-                callback.onEvent(eventType, detail, seq, now)
-            } catch (e: RemoteException) {
-                callbacks.remove(callback)
+        val event = QueuedEvent(
+            eventType = eventType,
+            detail = detail,
+            seq = sequence.getAndIncrement(),
+            timestampNanos = SystemClock.elapsedRealtimeNanos(),
+        )
+        if (!eventQueue.offer(event)) {
+            Log.w(
+                TAG,
+                "event queue full, dropped incoming $eventType " +
+                    "(dropped=${eventQueue.droppedCount})",
+            )
+        }
+    }
+
+    private fun dispatchLoop() {
+        while (!Thread.currentThread().isInterrupted) {
+            val event = eventQueue.poll(100) ?: continue
+            for (callback in callbacks) {
+                try {
+                    callback.onEvent(
+                        event.eventType,
+                        event.detail,
+                        event.seq,
+                        event.timestampNanos,
+                    )
+                } catch (e: RemoteException) {
+                    callbacks.remove(callback)
+                } catch (t: Throwable) {
+                    // A misbehaving callback must not kill the dispatcher:
+                    // other callbacks still receive subsequent events.
+                    Log.w(TAG, "event callback failed type=${event.eventType}", t)
+                }
             }
         }
     }
@@ -156,12 +197,18 @@ class VortexEngineService : Service() {
         runCatching {
             synchronized(NativeEngine) { NativeEngine.nativeShutdown() }
         }
+        dispatcherThread.interrupt()
+        runCatching { dispatcherThread.join(1_000) }
         callbacks.clear()
+        Log.i(TAG, "event queue drained dropped=${eventQueue.droppedCount}")
         Log.i(TAG, "engine service destroyed pid=${Process.myPid()}")
         super.onDestroy()
     }
 
     companion object {
         private const val TAG = "Cortex Engine"
+
+        /** Bounded delivery queue capacity (§10); overflow drops oldest. */
+        private const val EVENT_QUEUE_CAPACITY = 256
     }
 }

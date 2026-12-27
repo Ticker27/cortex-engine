@@ -69,8 +69,12 @@ Native (`vortex_events.h`): `struct_size`, `protocol_version`, monotonic
 `sequence`, `request_id`, `event_type`, engine/session state, `session_id[64]`
 IPC (`IVortexEventCallback.onEvent`): `eventType`, `detail`, `sequence`,
 `timestampMonotonicNanos` — ปัจจุบัน Engine Service เป็นผู้ส่ง IPC events
-หลังทุก operation; การผูก native callback เข้ากับ AIDL คือ Phase 05 (PR-05.3)
-และต้องกำหนด queue capacity/backpressure ตาม Master §10 ก่อนอ้างว่าเสร็จ
+หลังทุก operation ผ่าน **bounded queue ขนาด 256** (`BoundedEventQueue`):
+Binder thread enqueue แบบ non-blocking, dispatcher thread เดียวส่งตามลำดับ
+FIFO; overflow ใช้ drop-oldest และนับใน `droppedCount` (Master §10) —
+การผูก native callback (`vortex_engine_set_event_callback`) เข้ากับ queue
+นี้คือ Phase 05 follow-up (PR-05.3b) โดย contract ของ native event
+ไม่เปลี่ยนแปลง
 
 ## Versioning rules
 
