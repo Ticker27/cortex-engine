@@ -12,7 +12,7 @@
 | 01 | Repo skeleton + reproducible build | **PASS (local + CI)** | `tools/audit.py` PASS; `bash tools/test/run_native_tests.sh` → 46 checks, 0 failures; GitHub Actions ผ่านครบ (audit → native → analyze → unit tests → debug/release APK → verify → artifact) ดูหลักฐานด้านล่าง |
 | 02 | Flutter Host + Kotlin Host Controller | **PARTIAL** | Flutter shell + typed channel implemented; ยังไม่มี device test / Activity recreation test |
 | 03 | Isolated Engine Service + AIDL | **PARTIAL** | `:engine` service, AIDL typed contract, Binder client + death handling implemented; ยังไม่มีหลักฐาน PID ต่างกันบนเครื่องจริง — **device bug 2026-12-27:** ผู้ใช้ติดตั้งแล้วเห็น `UNAVAILABLE (bind timeout)`; แก้แล้วในรอบถัดไป (กัน native load พัง process + rebind หลังหลุด + diagnostics บน UI) รอติดตั้งซ้ำบนเครื่องจริงเพื่อยืนยัน |
-| 04 | C ABI + JNI + `libvcore.so` | **PARTIAL** | C ABI v1 headers, core state machines, JNI RegisterNatives, CMake Android target; host tests ผ่าน, on-device JNI smoke test ยังไม่ทำ |
+| 04 | C ABI + JNI + `libvcore.so` | **PARTIAL (emulator-verified)** | `libvcore.so` โหลดจาก `base.apk!/lib/arm64-v8a/` บน emulator สำเร็จ (`nativeLoadError=null`, JNI_OnLoad/RegisterNatives ผ่าน) และ `initialize` คืน `OK` ผ่าน JNI จริง; session operations ผ่าน JNI ยังต้องพิสูจน์ครบวงจร |
 | 05 | Engine/session lifecycle + event bridge | **PARTIAL (core only)** | Core lifecycle + native event envelope + tests เสร็จ; ขาด AIDL queue/backpressure และ race tests ตาม PR-05.3/05.4 |
 | 06 | VFS + metadata durability | **NOT STARTED** | มีเฉพาะ schema baseline ที่ `storage/schema/` |
 | 07 | Managed package registry/guest | **NOT STARTED** | มีเฉพาะ descriptor schema + validator ที่ `guest/manifest/` (validate ตัวอย่างผ่าน) |
@@ -50,6 +50,34 @@ CI evidence (GitHub Actions run 52106366381, commit `052c89c`, 2026-12-27):
 
 หมายเหตุ: ระหว่างทาง CI พบและแก้ AGP 8.7 CMake DSL สองครั้ง
 (`path` ต้องอยู่ที่ module-level `android.externalNativeBuild`) — ดู git history ประกอบ
+
+## Device/emulator evidence — 2026-12-28 (ผู้ใช้รายงาน)
+
+- Package `com.cortex` (v1.0.0-beta), device `emulator-5554`, capture time
+  2026-12-28 03:08, locale `th-TH`, targetSdk 35
+- Main process PID **26533**, Engine process (`:engine`) PID **26636** —
+  คนละ process จริงตาม Phase 03 exit gate ย่อย
+
+| Check | Result (logcat tag `Cortex Engine`) |
+|---|---|
+| Service created | `engine service created pid=26636 nativeLoadError=null` |
+| Native load | `Load .../base.apk!/lib/arm64-v8a/libvcore.so using class loader ns clns-10` — โหลดผ่าน, `JNI_OnLoad`/RegisterNatives ทำงานบนอุปกรณ์ |
+| Bind | `bind requested attempt=1` → `connected to engine service: ComponentInfo{com.cortex/com.cortex.engine.VortexEngineService}` → `callback registered, total=1` |
+| Initialize | `initialize rc=OK loadError=null` |
+
+Warnings ที่พบและประเมินแล้วว่าไม่กระทบฟังก์ชัน:
+
+- `MiuiPreloadClassImpl: invoke error` — vendor-specific preload fallback ของ image emulator ไม่เกี่ยวกับโค้ดเรา
+- `Lock verification: withNative ... may run slower due to non-optimized dex code`
+  — ART lock-verification fallback จาก inline `synchronized` ใน `withNative`;
+  ผลกระทบด้านประสิทธิภาพเท่านั้น ให้ติดตามในงาน Phase 05/perf หากวัดแล้วจำเป็น
+- `Access denied: vendor.boostfwk.frameprefetcher` / `vendor.migl.debug` —
+  vendor properties ที่ emulator จำกัดสิทธิ์ ไม่เกี่ยวกับแอป
+
+ยัง**ไม่ได้**พิสูจน์ในรอบนี้ (คงสถานะ PARTIAL): session flow ครบวงจรผ่าน UI/JNI
+(create→start→pause→resume→stop→destroy), invalid transition ผ่าน UI,
+Binder death + reconnect (kill engine PID), Activity recreation,
+และอุปกรณ์กายภาพจริง (รอบนี้เป็น emulator)
 
 ## Known limitations
 

@@ -85,5 +85,7 @@ header / Kotlin / Dart ตรงกันทุกครั้งที่ build
 
 - ยังไม่มี VFS runtime, guest workload execution, หรือการรัน APK ใด ๆ (Phase 06–07)
 - ยังไม่มี native→AIDL event queue/backpressure แบบสมบูรณ์ (Phase 05)
-- ยังไม่มี device/emulator evidence สำหรับ Phase 02–04 exit gates
-  (ต้องรันบนเครื่องจริงหลังดาวน์โหลด artifact จาก Actions)
+- Phase 02–04 พิสูจน์บน emulator แล้ว (`emulator-5554`, 2026-12-28):
+  `:engine` แยก PID, bind ครั้งแรกสำเร็จ, `libvcore.so` โหลดผ่าน,
+  initialize คืน `OK` — แต่ session flow ครบวงจร, Binder-death test
+  และอุปกรณ์กายภาพจริงยังต้องทดสอบต่อ (ดู `docs/IMPLEMENTATION_STATUS.md`)
