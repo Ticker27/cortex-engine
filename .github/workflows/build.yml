@@ -80,7 +80,16 @@ jobs:
 
       - name: Generate gradle wrapper
         working-directory: apps/host/android
-        run: gradle wrapper --gradle-version "${GRADLE_VERSION}"
+        run: |
+          set +e
+          gradle wrapper --gradle-version "${GRADLE_VERSION}" --stacktrace > /tmp/wrapper.log 2>&1
+          rc=$?
+          tail -60 /tmp/wrapper.log
+          if [ "$rc" -ne 0 ]; then
+            grep -E "FAILURE:|What went wrong|> |e: file|Execution failed|Caused by:" /tmp/wrapper.log \
+              | head -30 | while IFS= read -r line; do echo "::error::$line"; done
+            exit "$rc"
+          fi
 
       - name: Unit tests
         working-directory: apps/host/android
