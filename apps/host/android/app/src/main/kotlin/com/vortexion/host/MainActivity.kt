@@ -136,6 +136,7 @@ class MainActivity : FlutterActivity() {
         "sessionState" to sessionId?.let {
             runCatching { svc.getSessionState(it) }.getOrDefault(null)
         },
+        "nativeLoadError" to runCatching { svc.nativeLoadError }.getOrNull(),
     )
 
     private fun statusPayload(): Map<String, Any?> {
@@ -145,6 +146,7 @@ class MainActivity : FlutterActivity() {
                 "protocolVersion" to VortexProtocol.PROTOCOL_VERSION,
                 "capabilities" to 0,
                 "engineState" to "UNAVAILABLE",
+                "bindError" to engineClient.diagnostics(),
             )
         return mapOf(
             "connected" to true,
@@ -152,6 +154,7 @@ class MainActivity : FlutterActivity() {
                 .getOrDefault(VortexProtocol.PROTOCOL_VERSION),
             "capabilities" to runCatching { svc.capabilities }.getOrDefault(0),
             "engineState" to runCatching { svc.engineStatus }.getOrDefault("UNAVAILABLE"),
+            "nativeLoadError" to runCatching { svc.nativeLoadError }.getOrNull(),
         )
     }
 

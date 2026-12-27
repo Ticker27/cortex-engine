@@ -13,6 +13,7 @@ interface IVortexEngineService {
     int getProtocolVersion();
     int getCapabilities();
     String getEngineStatus();
+    String getNativeLoadError();
 
     int initialize(in VortexEngineConfig config);
     int shutdown();

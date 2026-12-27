@@ -10,7 +10,7 @@ Android app ใหม่, เขียนใหม่ทั้ง repo, Actions 
 | 00 | Governance, ADR baseline, contracts index | **PASS (docs)** | สเปกต้นฉบับแยกเป็น `00_MASTER_ARCHITECTURE.md`, `DECISIONS.md`, `PR_WORKFLOW.md`, `TEST_STRATEGY.md`, `AGENT_HANDOFF.md`, `phases/`, `contracts/README.md` — ADR-001…007 ยัง PROPOSED รอ Architecture Owner อนุมัติ |
 | 01 | Repo skeleton + reproducible build | **PASS (local)** | `tools/audit.py` PASS; `bash tools/test/run_native_tests.sh` → 46 checks, 0 failures; host APK build ผ่าน CI (ดู Actions run ล่าสุด) |
 | 02 | Flutter Host + Kotlin Host Controller | **PARTIAL** | Flutter shell + typed channel implemented; ยังไม่มี device test / Activity recreation test |
-| 03 | Isolated Engine Service + AIDL | **PARTIAL** | `:engine` service, AIDL typed contract, Binder client + death handling implemented; ยังไม่มีหลักฐาน PID ต่างกันบนเครื่องจริง |
+| 03 | Isolated Engine Service + AIDL | **PARTIAL** | `:engine` service, AIDL typed contract, Binder client + death handling implemented; ยังไม่มีหลักฐาน PID ต่างกันบนเครื่องจริง — **device bug 2026-12-27:** ผู้ใช้ติดตั้งแล้วเห็น `UNAVAILABLE (bind timeout)`; แก้แล้วในรอบถัดไป (กัน native load พัง process + rebind หลังหลุด + diagnostics บน UI) รอติดตั้งซ้ำบนเครื่องจริงเพื่อยืนยัน |
 | 04 | C ABI + JNI + `libvcore.so` | **PARTIAL** | C ABI v1 headers, core state machines, JNI RegisterNatives, CMake Android target; host tests ผ่าน, on-device JNI smoke test ยังไม่ทำ |
 | 05 | Engine/session lifecycle + event bridge | **PARTIAL (core only)** | Core lifecycle + native event envelope + tests เสร็จ; ขาด AIDL queue/backpressure และ race tests ตาม PR-05.3/05.4 |
 | 06 | VFS + metadata durability | **NOT STARTED** | มีเฉพาะ schema baseline ที่ `storage/schema/` |

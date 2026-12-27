@@ -213,7 +213,7 @@ def audit_forbidden_patterns() -> None:
 def audit_workflow() -> None:
     workflow = read(".github", "workflows", "build.yml")
     for token in ("upload-artifact", "vortexion-host-apk", "refs/tags/v", "tools/audit.py",
-                  "run_native_tests.sh", "assembleDebug"):
+                  "run_native_tests.sh", "assembleDebug", "lib/arm64-v8a/libvcore.so"):
         check(token in workflow, f"workflow missing {token!r}")
 
 

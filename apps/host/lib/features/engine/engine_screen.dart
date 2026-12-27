@@ -206,6 +206,8 @@ class _EngineScreenState extends State<EngineScreen> {
               'engine state': result.engineState,
               if (result.sessionState != null) 'session state': result.sessionState!,
               if (result.error != null) 'error': result.error!,
+              if (result.nativeLoadError != null)
+                'native load error': result.nativeLoadError!,
             }),
           ],
           const SizedBox(height: 24),

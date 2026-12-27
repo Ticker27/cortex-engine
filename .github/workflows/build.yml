@@ -121,7 +121,15 @@ jobs:
               || { echo "::error::targetSdkVersion missing or wrong"; exit 1; }
             "$BT/aapt2" dump badging "$APK" | grep "native-code:" | grep -q "arm64-v8a" \
               || { echo "::error::arm64-v8a missing from $APK"; exit 1; }
+            # libvcore.so must actually be packaged (device bug 2026-12-27:
+            # engine service unavailable when the native load fails).
+            unzip -l "$APK" | grep -E "lib/[^ ]+\.so" | head -20
+            unzip -l "$APK" | grep -q "lib/arm64-v8a/libvcore.so" \
+              || { echo "::error::libvcore.so missing from $APK"; exit 1; }
           done
+          CORE_SO=$(find apps/host/android/app/build -name libvcore.so | head -1)
+          echo "libvcore: $CORE_SO"
+          "$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -d "$CORE_SO" | grep NEEDED || true
 
       - uses: actions/upload-artifact@v4
         with:

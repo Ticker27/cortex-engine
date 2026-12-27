@@ -3,8 +3,10 @@ package com.vortexion.host.engine
 import android.app.Service
 import android.content.Intent
 import android.os.IBinder
+import android.os.Process
 import android.os.RemoteException
 import android.os.SystemClock
+import android.util.Log
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 
@@ -16,6 +18,12 @@ import java.util.concurrent.atomic.AtomicLong
  * thread pool. Events are emitted to registered callbacks after each state
  * change; the native event callback of the C ABI is wired to AIDL in
  * Phase 05 (PR-05.3), until then this service is the event source.
+ *
+ * Native failures never escape a Binder handler: [withNative] catches
+ * Throwable (including LinkageError from a failed library load, which killed
+ * this process on first use before 2026-12-27) and returns the contract
+ * error code instead. The load failure itself is reported via
+ * [IVortexEngineService.getNativeLoadError] and logcat tag `VORTEXION`.
  */
 class VortexEngineService : Service() {
 
@@ -34,13 +42,12 @@ class VortexEngineService : Service() {
         }
     }
 
-    /** Serialized native call; a missing/broken library fails explicitly. */
+    /** Serialized native call; ANY failure (incl. linkage) fails explicitly. */
     private inline fun <T> withNative(errorValue: T, block: () -> T): T =
         try {
             synchronized(NativeEngine) { block() }
-        } catch (e: UnsatisfiedLinkError) {
-            errorValue
-        } catch (e: Exception) {
+        } catch (t: Throwable) {
+            Log.w(TAG, "native call failed", t)
             errorValue
         }
 
@@ -49,8 +56,12 @@ class VortexEngineService : Service() {
 
         override fun getCapabilities(): Int = VortexProtocol.CAPABILITIES
 
-        override fun getEngineStatus(): String =
-            withNative("FAILED") { NativeEngine.nativeGetEngineState() }
+        override fun getEngineStatus(): String {
+            if (NativeEngine.loadError != null) return "FAILED"
+            return withNative("FAILED") { NativeEngine.nativeGetEngineState() }
+        }
+
+        override fun getNativeLoadError(): String? = NativeEngine.loadError
 
         override fun initialize(config: VortexEngineConfig?): Int {
             if (config == null) return VortexErrorCodes.INVALID_ARGUMENT
@@ -60,6 +71,10 @@ class VortexEngineService : Service() {
                     config.storageQuotaBytes,
                 )
             }
+            Log.i(
+                TAG,
+                "initialize rc=${VortexErrorCodes.name(rc)} loadError=${NativeEngine.loadError}",
+            )
             if (rc == VortexErrorCodes.OK) {
                 emit("ENGINE_READY", "error=${VortexErrorCodes.name(rc)}")
             }
@@ -110,6 +125,7 @@ class VortexEngineService : Service() {
             if (callbacks.none { it.asBinder() == binder }) {
                 callbacks.add(callback)
             }
+            Log.i(TAG, "callback registered, total=${callbacks.size}")
         }
 
         override fun unregisterCallback(callback: IVortexEventCallback?) {
@@ -119,13 +135,33 @@ class VortexEngineService : Service() {
         }
     }
 
-    override fun onBind(intent: Intent?): IBinder = binder
+    override fun onCreate() {
+        super.onCreate()
+        // Touching NativeEngine here forces the library load attempt in the
+        // :engine process at service creation (not mid-Binder-call), and the
+        // outcome is captured in NativeEngine.loadError for diagnostics.
+        Log.i(
+            TAG,
+            "engine service created pid=${Process.myPid()} " +
+                "nativeLoadError=${NativeEngine.loadError}",
+        )
+    }
+
+    override fun onBind(intent: Intent?): IBinder {
+        Log.i(TAG, "engine service bind pid=${Process.myPid()}")
+        return binder
+    }
 
     override fun onDestroy() {
         runCatching {
             synchronized(NativeEngine) { NativeEngine.nativeShutdown() }
         }
         callbacks.clear()
+        Log.i(TAG, "engine service destroyed pid=${Process.myPid()}")
         super.onDestroy()
+    }
+
+    companion object {
+        private const val TAG = "VORTEXION"
     }
 }

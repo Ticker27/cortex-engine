@@ -60,6 +60,7 @@ class EngineResult {
     required this.engineState,
     this.sessionState,
     this.error,
+    this.nativeLoadError,
   });
 
   final int errorCode;
@@ -67,6 +68,7 @@ class EngineResult {
   final String engineState;
   final String? sessionState;
   final String? error;
+  final String? nativeLoadError;
 
   bool get ok => errorCode == 0;
 

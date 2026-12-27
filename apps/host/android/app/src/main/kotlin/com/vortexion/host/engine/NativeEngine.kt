@@ -5,13 +5,24 @@ package com.vortexion.host.engine
  *
  * Accessed only from VortexEngineService, i.e. only inside the :engine
  * process. The host process never loads libvcore. Methods are registered by
- * JNI_OnLoad via RegisterNatives (native/jni/vortex_jni.cpp); this object
- * performs no engine lifecycle work beyond loading the library.
+ * JNI_OnLoad via RegisterNatives (native/jni/vortex_jni.cpp).
+ *
+ * The library load MUST NOT throw out of object initialization: if
+ * System.loadLibrary fails inside <clinit>, the JVM wraps it in an
+ * ExceptionInInitializerError (an Error, not an Exception), which escapes
+ * Binder handlers and kills the :engine process on the first native call.
+ * [loadError] therefore captures any Throwable and stays observable instead.
  */
 object NativeEngine {
-    init {
+    val loadError: String? = try {
         System.loadLibrary("vcore")
+        null
+    } catch (t: Throwable) {
+        "${t.javaClass.simpleName}: ${t.message}"
     }
+
+    val isLoaded: Boolean
+        get() = loadError == null
 
     external fun nativeInitialize(maxSessions: Int, storageQuotaBytes: Long): Int
     external fun nativeShutdown(): Int
