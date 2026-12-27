@@ -1,7 +1,7 @@
-name: vortexion_host
-description: VORTEXION Flutter host — UI and application control plane.
+name: cortex_engine
+description: Cortex Engine Flutter host — UI and application control plane.
 publish_to: "none"
-version: 0.1.0+1
+version: 1.0.0-beta+1
 
 environment:
   sdk: ">=3.4.0 <4.0.0"

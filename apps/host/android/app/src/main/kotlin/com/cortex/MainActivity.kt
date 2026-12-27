@@ -1,12 +1,12 @@
-package com.vortexion.host
+package com.cortex
 
 import android.os.Handler
 import android.os.Looper
-import com.vortexion.host.engine.EngineClient
-import com.vortexion.host.engine.IVortexEngineService
-import com.vortexion.host.engine.VortexEngineConfig
-import com.vortexion.host.engine.VortexErrorCodes
-import com.vortexion.host.engine.VortexProtocol
+import com.cortex.engine.EngineClient
+import com.cortex.engine.IVortexEngineService
+import com.cortex.engine.VortexEngineConfig
+import com.cortex.engine.VortexErrorCodes
+import com.cortex.engine.VortexProtocol
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -192,7 +192,7 @@ class MainActivity : FlutterActivity() {
     }
 
     companion object {
-        const val CHANNEL = "com.vortexion.host/engine"
-        const val EVENTS_CHANNEL = "com.vortexion.host/events"
+        const val CHANNEL = "com.cortex/engine"
+        const val EVENTS_CHANNEL = "com.cortex/events"
     }
 }

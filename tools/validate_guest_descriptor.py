@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate a VORTEXION managed workload descriptor v1 (Master §12).
+"""Validate a Cortex Engine managed workload descriptor v1 (Master §12).
 
 Stdlib-only on purpose: CI and local runs need no extra packages.
 Usage: python3 tools/validate_guest_descriptor.py guest/manifest/examples/managed-demo.json

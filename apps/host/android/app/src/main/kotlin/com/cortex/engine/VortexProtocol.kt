@@ -1,7 +1,7 @@
-package com.vortexion.host.engine
+package com.cortex.engine
 
 /**
- * Shared VORTEXION contract constants (Master Architecture §9).
+ * Shared Cortex Engine contract constants (Master Architecture §9).
  *
  * These values must stay in sync with native/include/vortex/vortex_types.h
  * and lib/features/engine/engine_client.dart; tools/audit.py enforces that.

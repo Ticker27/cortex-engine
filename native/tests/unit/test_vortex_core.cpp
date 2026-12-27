@@ -1,4 +1,4 @@
-// Host unit tests for the VORTEXION C ABI v1 core.
+// Host unit tests for the Cortex Engine C ABI v1 core.
 // No test framework: CHECK records failures and main() returns nonzero if any
 // expectation fails, so tools/test/run_native_tests.sh has a reliable exit code.
 

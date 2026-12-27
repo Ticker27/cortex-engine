@@ -1,4 +1,4 @@
-package com.vortexion.host.engine
+package com.cortex.engine
 
 import android.app.Service
 import android.content.Intent
@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicLong
  * Throwable (including LinkageError from a failed library load, which killed
  * this process on first use before 2026-12-27) and returns the contract
  * error code instead. The load failure itself is reported via
- * [IVortexEngineService.getNativeLoadError] and logcat tag `VORTEXION`.
+ * [IVortexEngineService.getNativeLoadError] and logcat tag `Cortex Engine`.
  */
 class VortexEngineService : Service() {
 
@@ -162,6 +162,6 @@ class VortexEngineService : Service() {
     }
 
     companion object {
-        private const val TAG = "VORTEXION"
+        private const val TAG = "Cortex Engine"
     }
 }

@@ -185,7 +185,7 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* /*reserved*/) {
     if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) {
         return JNI_ERR;
     }
-    jclass clazz = env->FindClass("com/vortexion/host/engine/NativeEngine");
+    jclass clazz = env->FindClass("com/cortex/engine/NativeEngine");
     if (clazz == nullptr) {
         return JNI_ERR;
     }

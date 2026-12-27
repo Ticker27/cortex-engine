@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(vortexion LANGUAGES CXX)
+project(cortex_engine LANGUAGES CXX)
 
 # libvcore: the Native Core behind the stable C ABI in include/vortex/.
 # Android builds add the JNI adapter (jni/vortex_jni.cpp); host builds add the

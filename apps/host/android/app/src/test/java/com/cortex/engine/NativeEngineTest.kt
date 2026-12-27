@@ -1,4 +1,4 @@
-package com.vortexion.host.engine
+package com.cortex.engine
 
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue

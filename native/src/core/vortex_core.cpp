@@ -1,4 +1,4 @@
-// VORTEXION Native Core v1 skeleton (Master Architecture §8, Phase 04/05).
+// Cortex Engine Native Core v1 skeleton (Master Architecture §8, Phase 04/05).
 // Implements the C ABI in native/include/vortex/ with explicit state machines.
 // Every invalid transition returns a deterministic error code; nothing fails
 // silently and no success is faked.

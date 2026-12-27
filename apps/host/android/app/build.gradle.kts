@@ -5,21 +5,21 @@ plugins {
 }
 
 android {
-    namespace = "com.vortexion.host"
+    namespace = "com.cortex"
     compileSdk = 35
     ndkVersion = "27.0.12077973"
 
     defaultConfig {
-        applicationId = "com.vortexion.host"
+        applicationId = "com.cortex"
         // ADR-008 (PROPOSED, docs/DECISIONS.md): inherited proven defaults
         // until the Architecture Owner confirms SDK/ABI targets.
         minSdk = 28
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0-beta"
 
         ndk {
-            abiFilters += (providers.gradleProperty("vortexionAbis").orNull
+            abiFilters += (providers.gradleProperty("cortexAbis").orNull
                 ?: "arm64-v8a").split(",")
         }
 

@@ -1,7 +1,7 @@
-package com.vortexion.host.engine;
+package com.cortex.engine;
 
-import com.vortexion.host.engine.IVortexEventCallback;
-import com.vortexion.host.engine.VortexEngineConfig;
+import com.cortex.engine.IVortexEventCallback;
+import com.cortex.engine.VortexEngineConfig;
 
 /**
  * Typed, versioned IPC contract between Host process and :engine process

@@ -1,6 +1,6 @@
 name: build
 
-# VORTEXION CI (user decision 2026-12-27): artifact on every push/PR,
+# Cortex Engine CI (user decision 2026-12-27): artifact on every push/PR,
 # GitHub Release only when a v* tag is pushed.
 on:
   push:
@@ -113,7 +113,7 @@ jobs:
             ls -la "$APK"
             "$BT/apksigner" verify --verbose "$APK"
             "$BT/aapt2" dump badging "$APK" | head -8
-            "$BT/aapt2" dump badging "$APK" | grep -q "package: name='com.vortexion.host'" \
+            "$BT/aapt2" dump badging "$APK" | grep -q "package: name='com.cortex'" \
               || { echo "::error::wrong package in $APK"; exit 1; }
             "$BT/aapt2" dump badging "$APK" | grep -q "minSdkVersion:'28'" \
               || { echo "::error::minSdkVersion missing or wrong"; exit 1; }
@@ -133,7 +133,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: vortexion-host-apk
+          name: cortex-engine-apk
           path: |
             apps/host/android/app/build/outputs/apk/debug/*.apk
             apps/host/android/app/build/outputs/apk/release/*.apk
@@ -150,7 +150,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: vortexion-host-apk
+          name: cortex-engine-apk
           path: dist
 
       - name: Flatten artifacts

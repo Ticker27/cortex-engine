@@ -6,7 +6,7 @@
 extern "C" {
 #endif
 
-/* VORTEXION C ABI contract v1. See docs/contracts/README.md.
+/* Cortex Engine C ABI contract v1. See docs/contracts/README.md.
  * Only fixed-width types and opaque handles cross this boundary;
  * no C++ types, STL containers, or exceptions are exposed. */
 

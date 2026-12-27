@@ -1,4 +1,4 @@
-package com.vortexion.host.engine
+package com.cortex.engine
 
 import android.content.ComponentName
 import android.content.Context
@@ -16,7 +16,7 @@ import android.util.Log
  * the bind from scratch — a dead first attempt must never wedge every later
  * call into a permanent timeout (device bug found 2026-12-27). Diagnostics
  * (attempt counts + last failure) are exposed via [diagnostics] and logcat
- * tag `VORTEXION` so a failed bind is explainable from the UI alone.
+ * tag `Cortex Engine` so a failed bind is explainable from the UI alone.
  */
 class EngineClient(
     context: Context,
@@ -120,7 +120,7 @@ class EngineClient(
                 val intent = Intent().setComponent(
                     ComponentName(
                         appContext,
-                        "com.vortexion.host.engine.VortexEngineService",
+                        "com.cortex.engine.VortexEngineService",
                     ),
                 )
                 bound = try {
@@ -175,6 +175,6 @@ class EngineClient(
     }
 
     companion object {
-        private const val TAG = "VORTEXION"
+        private const val TAG = "Cortex Engine"
     }
 }

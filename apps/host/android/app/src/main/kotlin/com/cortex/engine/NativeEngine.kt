@@ -1,4 +1,4 @@
-package com.vortexion.host.engine
+package com.cortex.engine
 
 /**
  * JNI bridge to libvcore (Master Architecture §9.2/§9.3).

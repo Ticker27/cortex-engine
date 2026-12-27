@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static consistency audit for the VORTEXION tree (Phase 00/01 gate).
+"""Static consistency audit for the Cortex Engine tree (Phase 00/01 gate).
 
 Checks the things compile steps catch late or never: contract version and
 error-code alignment across C header / Kotlin / Dart, applicationId and
@@ -56,12 +56,12 @@ REQUIRED_FILES = [
     "apps/host/lib/features/engine/engine_screen.dart",
     "apps/host/android/app/build.gradle.kts",
     "apps/host/android/app/src/main/AndroidManifest.xml",
-    "apps/host/android/app/src/main/kotlin/com/vortexion/host/MainActivity.kt",
-    "apps/host/android/app/src/main/kotlin/com/vortexion/host/engine/VortexEngineService.kt",
-    "apps/host/android/app/src/main/kotlin/com/vortexion/host/engine/EngineClient.kt",
-    "apps/host/android/app/src/main/kotlin/com/vortexion/host/engine/NativeEngine.kt",
-    "apps/host/android/app/src/main/aidl/com/vortexion/host/engine/IVortexEngineService.aidl",
-    "apps/host/android/app/src/main/aidl/com/vortexion/host/engine/IVortexEventCallback.aidl",
+    "apps/host/android/app/src/main/kotlin/com/cortex/MainActivity.kt",
+    "apps/host/android/app/src/main/kotlin/com/cortex/engine/VortexEngineService.kt",
+    "apps/host/android/app/src/main/kotlin/com/cortex/engine/EngineClient.kt",
+    "apps/host/android/app/src/main/kotlin/com/cortex/engine/NativeEngine.kt",
+    "apps/host/android/app/src/main/aidl/com/cortex/engine/IVortexEngineService.aidl",
+    "apps/host/android/app/src/main/aidl/com/cortex/engine/IVortexEventCallback.aidl",
     "guest/manifest/vortex-workload.schema.json",
     "guest/manifest/examples/managed-demo.json",
     "storage/schema/vfs-metadata.schema.json",
@@ -70,8 +70,8 @@ REQUIRED_FILES = [
     "tools/build/build_host_apk.sh",
 ]
 
-EXPECTED_APP_ID = "com.vortexion.host"
-EXPECTED_CHANNELS = {"com.vortexion.host/engine", "com.vortexion.host/events"}
+EXPECTED_APP_ID = "com.cortex"
+EXPECTED_CHANNELS = {"com.cortex/engine", "com.cortex/events"}
 
 
 def audit_required() -> None:
@@ -95,7 +95,7 @@ def audit_versions_and_errors() -> None:
     check(len(errors_header) == 9, f"expected 9 C ABI error codes, found {len(errors_header)}")
 
     kotlin_protocol = read(
-        "apps/host/android/app/src/main/kotlin/com/vortexion/host/engine/VortexProtocol.kt"
+        "apps/host/android/app/src/main/kotlin/com/cortex/engine/VortexProtocol.kt"
     )
     check("const val PROTOCOL_VERSION = 1" in kotlin_protocol, "Kotlin PROTOCOL_VERSION != 1")
     check("const val API_VERSION = 1" in kotlin_protocol, "Kotlin API_VERSION != 1")
@@ -134,15 +134,15 @@ def audit_android() -> None:
     check(".MainActivity" in manifest, "MainActivity missing from manifest")
 
     pubspec = read("apps/host/pubspec.yaml")
-    check("name: vortexion_host" in pubspec, "pubspec name drifted")
+    check("name: cortex_engine" in pubspec, "pubspec name drifted")
 
 
 def audit_aidl_jni_channels() -> None:
     aidl = read(
-        "apps/host/android/app/src/main/aidl/com/vortexion/host/engine/IVortexEngineService.aidl"
+        "apps/host/android/app/src/main/aidl/com/cortex/engine/IVortexEngineService.aidl"
     )
     service = read(
-        "apps/host/android/app/src/main/kotlin/com/vortexion/host/engine/VortexEngineService.kt"
+        "apps/host/android/app/src/main/kotlin/com/cortex/engine/VortexEngineService.kt"
     )
     methods = re.findall(r"^\s+\w+(?:<\w+>)?\s+(\w+)\s*\(", aidl, re.M)
     check(len(methods) >= 14, f"AIDL should declare >=14 methods, found {len(methods)}")
@@ -151,7 +151,7 @@ def audit_aidl_jni_channels() -> None:
 
     jni = read("native/jni/vortex_jni.cpp")
     kotlin_native = read(
-        "apps/host/android/app/src/main/kotlin/com/vortexion/host/engine/NativeEngine.kt"
+        "apps/host/android/app/src/main/kotlin/com/cortex/engine/NativeEngine.kt"
     )
     registered = re.findall(r'\{"(\w+)",\s*"', jni)
     check(len(registered) >= 10, f"JNI RegisterNatives table too small: {len(registered)}")
@@ -162,7 +162,7 @@ def audit_aidl_jni_channels() -> None:
         check(name in registered, f"NativeEngine.{name} not registered in JNI_OnLoad")
 
     main_activity = read(
-        "apps/host/android/app/src/main/kotlin/com/vortexion/host/MainActivity.kt"
+        "apps/host/android/app/src/main/kotlin/com/cortex/MainActivity.kt"
     )
     dart_client = read("apps/host/lib/features/engine/engine_client.dart")
     for channel in EXPECTED_CHANNELS:
@@ -212,7 +212,7 @@ def audit_forbidden_patterns() -> None:
 
 def audit_workflow() -> None:
     workflow = read(".github", "workflows", "build.yml")
-    for token in ("upload-artifact", "vortexion-host-apk", "refs/tags/v", "tools/audit.py",
+    for token in ("upload-artifact", "cortex-engine-apk", "refs/tags/v", "tools/audit.py",
                   "run_native_tests.sh", "assembleDebug", "lib/arm64-v8a/libvcore.so"):
         check(token in workflow, f"workflow missing {token!r}")
 

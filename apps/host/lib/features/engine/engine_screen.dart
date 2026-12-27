@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'engine_client.dart';
 
-/// Host shell for the VORTEXION vertical slice (Phase 02–04 skeleton):
+/// Host shell for the Cortex Engine vertical slice (Phase 02–04 skeleton):
 /// engine status, explicit lifecycle controls, managed-session controls and
 /// the ordered event stream. Every action surfaces the structured error
 /// code returned across the IPC boundary; nothing fails silently.
@@ -99,7 +99,7 @@ class _EngineScreenState extends State<EngineScreen> {
     final result = _lastResult;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('VORTEXION'),
+        title: const Text('Cortex Engine'),
         actions: [
           if (_busy)
             const Padding(

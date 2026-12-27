@@ -27,6 +27,6 @@ plugins {
     id("org.jetbrains.kotlin.jvm") version "2.0.21" apply false
 }
 
-rootProject.name = "vortexion_host"
+rootProject.name = "cortex_engine"
 
 include(":app")

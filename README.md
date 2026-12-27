@@ -1,4 +1,4 @@
-# VORTEXION
+# Cortex Engine
 
 Virtual Engine ที่แยก Host UI, Android integration, IPC, Native Runtime Core,
 storage และ managed guest workload ออกจากกันอย่างชัดเจน ตาม
@@ -60,8 +60,8 @@ bash tools/build/build_host_apk.sh
 `.github/workflows/build.yml` (ตัดสินใจ 2026-12-27): ทุก push/PR รัน
 `audit` → `native` (host unit tests) → `host` (`flutter analyze`, unit test,
 `assembleDebug` + `assembleRelease`, verify ด้วย `apksigner`/`aapt2`) แล้ว
-upload artifact **`vortexion-host-apk`** ให้ดาวน์โหลด ส่วน tag `v*`
-(เช่น `v0.1.0`) จะแนบ APK เข้า GitHub Release อัตโนมัติ
+upload artifact **`cortex-engine-apk`** ให้ดาวน์โหลด ส่วน tag `v*`
+(เช่น `v1.0.0-beta`) จะแนบ APK เข้า GitHub Release อัตโนมัติ
 
 ข้อจำกัดของ skeleton: release APK ใน CI เซ็นด้วย debug key ของ runner
 เพื่อให้ติดตั้งทดสอบได้ทันที — production signing ด้วย GitHub Secrets

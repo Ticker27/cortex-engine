@@ -1,4 +1,4 @@
-# VORTEXION Contracts Index (Phase 00.3 / PR-00.3)
+# Cortex Engine Contracts Index (Phase 00.3 / PR-00.3)
 
 ที่ตั้งของสัญญาที่ห้ามเปลี่ยนโดยไม่ผ่าน Contract Owner review
 เอกสารแม่บท: `docs/00_MASTER_ARCHITECTURE.md` §9–§12
@@ -6,7 +6,7 @@
 | Contract | Location | Version | Status |
 |---|---|---|---|
 | C ABI v1 (types, handles, errors) | `native/include/vortex/vortex_types.h`, `vortex_api.h`, `vortex_events.h` | API 1 / Protocol 1 | Implemented (core + JNI, Phase 04 skeleton) |
-| AIDL IPC | `apps/host/android/app/src/main/aidl/com/vortexion/host/engine/` | Protocol 1 | Implemented (Phase 03 skeleton) |
+| AIDL IPC | `apps/host/android/app/src/main/aidl/com/cortex/engine/` | Protocol 1 | Implemented (Phase 03 skeleton) |
 | Dart ↔ Kotlin host channel | `apps/host/lib/features/engine/engine_client.dart`, `MainActivity.kt` | Channel contract v1 | Implemented (Phase 02 skeleton) |
 | Guest workload descriptor | `guest/manifest/vortex-workload.schema.json` | Schema 1 | Schema + validator only; runtime is Phase 07 |
 | VFS metadata index | `storage/schema/vfs-metadata.schema.json` | Schema 1 | Design baseline; implementation is Phase 06 |
@@ -60,8 +60,8 @@ header / Kotlin (`VortexErrorCodes`) / Dart (`kVortexErrorNames`) ตรงก�
 
 | Channel | Direction | Methods |
 |---|---|---|
-| `com.vortexion.host/engine` | Dart → Kotlin (MethodChannel) | `getStatus`, `initialize`, `shutdown`, `createSession`, `startSession`, `pauseSession`, `resumeSession`, `stopSession`, `destroySession`, `getSessionState` |
-| `com.vortexion.host/events` | Kotlin → Dart (EventChannel) | `{type, detail, sequence}` |
+| `com.cortex/engine` | Dart → Kotlin (MethodChannel) | `getStatus`, `initialize`, `shutdown`, `createSession`, `startSession`, `pauseSession`, `resumeSession`, `stopSession`, `destroySession`, `getSessionState` |
+| `com.cortex/events` | Kotlin → Dart (EventChannel) | `{type, detail, sequence}` |
 
 ## Event envelope
 

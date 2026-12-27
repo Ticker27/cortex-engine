@@ -107,8 +107,8 @@ class EngineEvent {
 
 class EngineClient {
   static const MethodChannel _channel =
-      MethodChannel('com.vortexion.host/engine');
-  static const EventChannel _events = EventChannel('com.vortexion.host/events');
+      MethodChannel('com.cortex/engine');
+  static const EventChannel _events = EventChannel('com.cortex/events');
 
   Stream<EngineEvent> get events => _events
       .receiveBroadcastStream()
