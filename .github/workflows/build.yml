@@ -1,8 +1,10 @@
 name: build
 
+# VORTEXION CI (user decision 2026-12-27): artifact on every push/PR,
+# GitHub Release only when a v* tag is pushed.
 on:
   push:
-    branches: [main]
+    branches: ["**"]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -20,7 +22,6 @@ env:
 
 jobs:
   audit:
-    if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
     name: static consistency audit
     runs-on: ubuntu-latest
     steps:
@@ -29,47 +30,19 @@ jobs:
         with:
           python-version: "3.12"
       - run: python3 tools/audit.py
+      - run: bash -n tools/test/run_native_tests.sh tools/build/build_host_apk.sh
 
-  engine:
-    if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
-    name: engine modules (kotlin + native)
+  native:
+    name: native core unit tests (host)
     needs: audit
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: ${{ env.GRADLE_VERSION }}
-
-      - name: Install SDK packages
-        run: |
-          SDKMANAGER=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | tail -1)
-          echo "using $SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "ndk;${NDK_VERSION}"
-
-      - name: Assemble engine
-        run: gradle :engine:api:build :engine:core:assembleDebug :engine:stub:assembleDebug --stacktrace
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: engine-aar
-          path: |
-            engine/core/build/outputs/aar/*.aar
-            engine/stub/build/outputs/aar/*.aar
-          if-no-files-found: error
-          retention-days: 14
+      - run: bash tools/test/run_native_tests.sh
 
   host:
-    if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
-    name: flutter host apk
-    needs: engine
+    name: flutter host apk (debug + release)
+    needs: [audit, native]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -95,51 +68,58 @@ jobs:
       - name: Install SDK packages
         run: |
           SDKMANAGER=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | tail -1)
+          echo "using $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "ndk;${NDK_VERSION}"
 
-      - name: Flutter dependencies
-        working-directory: host
-        run: flutter pub get
+      - name: Flutter dependencies and analysis
+        working-directory: apps/host
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos
 
       - name: Generate gradle wrapper
-        working-directory: host/android
+        working-directory: apps/host/android
         run: gradle wrapper --gradle-version "${GRADLE_VERSION}"
 
-      - name: Build guest sample
-        working-directory: host/android
-        run: ./gradlew :samples:guest:assembleDebug --no-daemon
+      - name: Unit tests
+        working-directory: apps/host/android
+        run: ./gradlew :app:testDebugUnitTest --stacktrace --no-daemon
 
-      - name: Build release APK (AOT libapp.so)
-        working-directory: host/android
+      - name: Build debug APK
+        working-directory: apps/host/android
+        run: ./gradlew :app:assembleDebug --stacktrace --no-daemon
+
+      - name: Build release APK (AOT libapp.so, arm64 only)
+        working-directory: apps/host/android
         run: ./gradlew :app:assembleRelease --stacktrace --no-daemon -x lintVitalRelease -Ptarget-platform=android-arm64
 
-      - name: Verify apk
+      - name: Verify APKs
         run: |
+          set -euo pipefail
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)
-          APK=host/android/app/build/outputs/apk/release/app-release.apk
-          ls -la "$APK"
-          "$BT/apksigner" verify --verbose "$APK"
-          "$BT/aapt2" dump badging "$APK" | head -8
-          "$BT/aapt2" dump badging "$APK" | grep -q "minSdkVersion:'28'" \
-            || { echo "::error::minSdkVersion missing or wrong"; exit 1; }
-          "$BT/aapt2" dump badging "$APK" | grep -q "targetSdkVersion:'35'" \
-            || { echo "::error::targetSdkVersion missing or wrong"; exit 1; }
-          "$BT/aapt2" dump badging "$APK" | grep "native-code:" | grep -q "arm64-v8a" \
-            || { echo "::error::arm64-v8a missing from the apk"; exit 1; }
-          if "$BT/aapt2" dump badging "$APK" | grep "native-code:" | grep -q "x86_64"; then
-            echo "::warning::x86_64 present; release target is arm64 only"
-          fi
-
-      - name: Locate apk
-        run: find host -name "*.apk" -path "*outputs*" -print
+          for APK in apps/host/android/app/build/outputs/apk/debug/*.apk \
+                     apps/host/android/app/build/outputs/apk/release/*.apk; do
+            echo "== $APK"
+            ls -la "$APK"
+            "$BT/apksigner" verify --verbose "$APK"
+            "$BT/aapt2" dump badging "$APK" | head -8
+            "$BT/aapt2" dump badging "$APK" | grep -q "package: name='com.vortexion.host'" \
+              || { echo "::error::wrong package in $APK"; exit 1; }
+            "$BT/aapt2" dump badging "$APK" | grep -q "minSdkVersion:'28'" \
+              || { echo "::error::minSdkVersion missing or wrong"; exit 1; }
+            "$BT/aapt2" dump badging "$APK" | grep -q "targetSdkVersion:'35'" \
+              || { echo "::error::targetSdkVersion missing or wrong"; exit 1; }
+            "$BT/aapt2" dump badging "$APK" | grep "native-code:" | grep -q "arm64-v8a" \
+              || { echo "::error::arm64-v8a missing from $APK"; exit 1; }
+          done
 
       - uses: actions/upload-artifact@v4
         with:
-          name: cortex-host-apk
+          name: vortexion-host-apk
           path: |
-            host/android/app/build/outputs/apk/release/*.apk
-            samples/guest/build/outputs/apk/debug/*.apk
+            apps/host/android/app/build/outputs/apk/debug/*.apk
+            apps/host/android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -153,8 +133,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: cortex-host-apk
+          name: vortexion-host-apk
           path: dist
+
+      - name: Flatten artifacts
+        run: |
+          find dist -name '*.apk' ! -path 'dist/*.apk' -exec mv -n {} dist/ \; || true
+          ls -la dist
 
       - uses: softprops/action-gh-release@v2
         with:

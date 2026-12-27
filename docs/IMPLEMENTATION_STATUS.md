@@ -1,0 +1,59 @@
+# VORTEXION Implementation Status
+
+อัปเดตล่าสุด: 2026-12-27 (clean rewrite จาก Cortex Engine ตามการตัดสินใจของผู้ใช้:
+Android app ใหม่, เขียนใหม่ทั้ง repo, Actions แบบ artifact + release on tag `v*`)
+
+## Phase gates
+
+| Phase | Scope | Status | Evidence |
+|---|---|---|---|
+| 00 | Governance, ADR baseline, contracts index | **PASS (docs)** | สเปกต้นฉบับแยกเป็น `00_MASTER_ARCHITECTURE.md`, `DECISIONS.md`, `PR_WORKFLOW.md`, `TEST_STRATEGY.md`, `AGENT_HANDOFF.md`, `phases/`, `contracts/README.md` — ADR-001…007 ยัง PROPOSED รอ Architecture Owner อนุมัติ |
+| 01 | Repo skeleton + reproducible build | **PASS (local)** | `tools/audit.py` PASS; `bash tools/test/run_native_tests.sh` → 46 checks, 0 failures; host APK build ผ่าน CI (ดู Actions run ล่าสุด) |
+| 02 | Flutter Host + Kotlin Host Controller | **PARTIAL** | Flutter shell + typed channel implemented; ยังไม่มี device test / Activity recreation test |
+| 03 | Isolated Engine Service + AIDL | **PARTIAL** | `:engine` service, AIDL typed contract, Binder client + death handling implemented; ยังไม่มีหลักฐาน PID ต่างกันบนเครื่องจริง |
+| 04 | C ABI + JNI + `libvcore.so` | **PARTIAL** | C ABI v1 headers, core state machines, JNI RegisterNatives, CMake Android target; host tests ผ่าน, on-device JNI smoke test ยังไม่ทำ |
+| 05 | Engine/session lifecycle + event bridge | **PARTIAL (core only)** | Core lifecycle + native event envelope + tests เสร็จ; ขาด AIDL queue/backpressure และ race tests ตาม PR-05.3/05.4 |
+| 06 | VFS + metadata durability | **NOT STARTED** | มีเฉพาะ schema baseline ที่ `storage/schema/` |
+| 07 | Managed package registry/guest | **NOT STARTED** | มีเฉพาะ descriptor schema + validator ที่ `guest/manifest/` (validate ตัวอย่างผ่าน) |
+| 08–10 | Isolation, hardening, release eng. | **NOT STARTED** | โปรดอ่าน `docs/phases/phase-08…10-*.md` ประกอบ |
+| Optional | Full APK Virtualization feasibility | **NOT APPROVED** | ไม่ใช่ MVP (ADR-007) |
+
+## Test evidence (local, 2026-12-27)
+
+```bash
+$ python3 tools/audit.py
+AUDIT PASS
+
+$ bash tools/test/run_native_tests.sh
+vortex_core_tests: 46 checks, 0 failures
+
+$ python3 tools/validate_guest_descriptor.py guest/manifest/examples/managed-demo.json
+PASS guest/manifest/examples/managed-demo.json
+```
+
+Environment: โฮสต์ sandbox (Linux, `g++` 12.2, Python 3) — ไม่มี JDK/Flutter/Android SDK
+ในเครื่องนี้ ดังนั้น Kotlin/Dart/Android compile ได้รับการตรวจสอบผ่าน
+GitHub Actions job `host` เท่านั้น และ **ยังไม่มี on-device evidence**
+
+## Known limitations
+
+- Kernel lifecycle ของ native core เป็น synchronous ทั้งหมด (INITIALIZING/STOPPING
+  เป็น transient states) — เหมาะกับ skeleton, ไม่ใช่ thread model สุดท้ายของ Phase 05
+- IPC events สร้างโดย Engine Service หลังแต่ละ operation; native event callback
+  มี contract และเทสต์ในระดับ core แล้ว แต่ยังไม่ถูกลิงก์เข้า AIDL queue
+- `vortex_session_destroy` จาก caller ภายนอกจะ use-after-free หาก caller ละเมิด
+  ownership ที่ระบุใน header — JNI layer เป็นผู้ถือกฎนี้และไม่ destroy ซ้ำ
+- Release artifact ของ CI เซ็นด้วย debug key (skeleton เท่านั้น); production
+  signing เป็น Phase 10
+- `minSdk 28 / targetSdk 35 / arm64-v8a` เป็นค่าเริ่มต้นที่บันทึกไว้ใน ADR-008
+  (PROPOSED) ห้ามถือเป็นข้อสรุปถาวรก่อน Architecture Owner ยืนยัน
+
+## Next steps (ตามลำดับ Phase ในสเปก)
+
+1. เจ้าของโครงการยืนยัน ADR-001…008 (โดยเฉพาะ SDK/ABI ใน ADR-008)
+2. ดาวน์โหลด artifact จาก GitHub Actions ไปติดตั้งบนเครื่องจริง
+   บันทึกหลักฐาน: PID ของ host vs `:engine`, bind/status/callback,
+   Binder death (kill engine process), create→destroy session ครบวงจร
+3. เปิด Phase 05 PR-05.3: ผูก native event callback → bounded AIDL queue
+   พร้อม backpressure policy และ race tests
+4. Phase 06: VFS implementation ตาม schema ที่วางไว้ + path-safety/quota/recovery tests

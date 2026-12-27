@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "workload_id": "com.vortexion.demo",
+  "version": "0.1.0",
+  "entry_point": "managed-demo/main",
+  "capabilities": ["storage.read", "storage.write", "storage.list", "events.emit"],
+  "storage_namespace": "com.vortexion.demo",
+  "resource_limits": {
+    "max_storage_bytes": 1048576,
+    "max_sessions": 4
+  }
+}

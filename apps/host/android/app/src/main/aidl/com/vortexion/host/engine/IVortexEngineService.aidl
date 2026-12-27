@@ -1,0 +1,30 @@
+package com.vortexion.host.engine;
+
+import com.vortexion.host.engine.IVortexEventCallback;
+import com.vortexion.host.engine.VortexEngineConfig;
+
+/**
+ * Typed, versioned IPC contract between Host process and :engine process
+ * (Master Architecture §9.1). State-changing calls return a vortex_status_t
+ * error code from the C ABI (see VortexErrorCodes); no Bundle is used as the
+ * data model and no native handle ever crosses Binder.
+ */
+interface IVortexEngineService {
+    int getProtocolVersion();
+    int getCapabilities();
+    String getEngineStatus();
+
+    int initialize(in VortexEngineConfig config);
+    int shutdown();
+
+    int createSession(String sessionId);
+    int startSession(String sessionId);
+    int pauseSession(String sessionId);
+    int resumeSession(String sessionId);
+    int stopSession(String sessionId);
+    int destroySession(String sessionId);
+    String getSessionState(String sessionId);
+
+    void registerCallback(IVortexEventCallback callback);
+    void unregisterCallback(IVortexEventCallback callback);
+}

@@ -1,7 +1,13 @@
-# Build output
-build/
+# Build output (explicit paths so tools/build/ scripts are tracked)
+/build/
+apps/host/build/
+apps/host/android/build/
+apps/host/android/app/build/
+native/build/
 .gradle/
+apps/host/android/.gradle/
 .cxx/
+apps/host/android/app/.cxx/
 local.properties
 *.iml
 .idea/
@@ -14,27 +20,30 @@ local.properties
 *.dex
 captures/
 
-# Flutter
-host/.dart_tool/
-host/.flutter-plugins
-host/.flutter-plugins-dependencies
-host/.packages
-host/pubspec.lock
-host/build/
-host/ios/
-host/web/
-host/linux/
-host/macos/
-host/windows/
-host/.metadata
+# Flutter (host app lives in apps/host)
+apps/host/.dart_tool/
+apps/host/.flutter-plugins
+apps/host/.flutter-plugins-dependencies
+apps/host/.packages
+apps/host/pubspec.lock
+apps/host/build/
+apps/host/ios/
+apps/host/web/
+apps/host/linux/
+apps/host/macos/
+apps/host/windows/
+apps/host/.metadata
+apps/host/android/local.properties
+apps/host/android/gradle/wrapper/gradle-wrapper.jar
 
 # NDK / native
 obj/
 libs/*.so
+*.jks
+!*.example.jks
 
 # OS
 .DS_Store
 Thumbs.db
 
-# quickcheck cache
 .cache/

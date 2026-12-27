@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "vortexion.vfs-metadata/v1",
+  "title": "VORTEXION VFS metadata index v1 (design baseline)",
+  "description": "Master Architecture §11: per-session logical root under app-private storage, normalized paths, quota checks, atomic writes. The implementation and its crash-recovery tests are Phase 06; this schema records the on-disk contract so Phase 06 does not invent it.",
+  "type": "object",
+  "required": ["schema_version", "namespace", "entries"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "namespace": {"type": "string", "minLength": 1},
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["virtual_path", "size_bytes", "updated_at_unix_ms"],
+        "additionalProperties": false,
+        "properties": {
+          "virtual_path": {"type": "string", "pattern": "^/[^\\u0000]*$"},
+          "size_bytes": {"type": "integer", "minimum": 0},
+          "updated_at_unix_ms": {"type": "integer", "minimum": 0},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+        }
+      }
+    }
+  }
+}
