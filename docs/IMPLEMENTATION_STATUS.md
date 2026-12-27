@@ -35,6 +35,21 @@ Environment: โฮสต์ sandbox (Linux, `g++` 12.2, Python 3) — ไม่
 ในเครื่องนี้ ดังนั้น Kotlin/Dart/Android compile ได้รับการตรวจสอบผ่าน
 GitHub Actions job `host` เท่านั้น และ **ยังไม่มี on-device evidence**
 
+CI evidence (GitHub Actions run 52106366381, commit `052c89c`, 2026-12-27):
+
+```text
+✓ static consistency audit (tools/audit.py)
+✓ native core unit tests (host) (46 checks)
+✓ flutter host apk: pub get + flutter analyze, gradle wrapper,
+  :app:testDebugUnitTest, assembleDebug, assembleRelease (arm64 AOT),
+  apksigner verify + aapt2 badging (package com.vortexion.host,
+  minSdk 28, targetSdk 35, native-code arm64-v8a),
+  upload-artifact vortexion-host-apk (44,612,590 bytes)
+```
+
+หมายเหตุ: ระหว่างทาง CI พบและแก้ AGP 8.7 CMake DSL สองครั้ง
+(`path` ต้องอยู่ที่ module-level `android.externalNativeBuild`) — ดู git history ประกอบ
+
 ## Known limitations
 
 - Kernel lifecycle ของ native core เป็น synchronous ทั้งหมด (INITIALIZING/STOPPING
