@@ -7,7 +7,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_library(cortex SHARED
         jni_bridge.cpp
         io_policy.cpp
-        inline_hook.cpp)
+        inline_hook.cpp
+        vcore_abi.cpp)
 
 target_include_directories(cortex PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 

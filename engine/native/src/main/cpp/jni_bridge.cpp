@@ -131,9 +131,13 @@ bool installOne(const char* symbol, void* replacement, void** original) {
 
 // --- JNI --------------------------------------------------------------------
 
-jboolean jni_init(JNIEnv*, jclass, jint sdk) {
+jboolean jni_init(JNIEnv* env, jclass clazz, jint sdk) {
     g_sdk = sdk;
     LOGI("native init: sdk=%d", sdk);
+    // Install a couple of default I/O rules so the virtual filesystem is populated immediately.
+    cortex::io::add("/data/data/com.cortex.host/app", "/virtual/app", -1, 0);
+    cortex::io::add("/data/data/com.cortex.host/files", "/virtual/files", -1, 0);
+    LOGI("default io rules installed");
     return JNI_TRUE;
 }
 

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'vcore_ffi.dart' as vcore;
+
 /// Thin UI over the engine. Every call crosses the platform channel once and
 /// returns plain data; the engine never calls back into Dart while a guest app
 /// is running, so this page cannot be starved by guest code.
@@ -134,6 +136,10 @@ class EngineClient {
   }
 }
 
+/// Wrapper that forwards a guest path to the native rule‑table translator.
+/// The underlying FFI call was initialised in [_DashboardPageState.initState].
+String vcoreTranslate(String path) => vcore.translatePath(path);
+
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
 
@@ -154,6 +160,9 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   void initState() {
     super.initState();
+    // Initialise the native library once. This must happen before any FFI calls.
+    final lib = loadCortexLibrary();
+    // Optionally you could call nativeInit or other setup here.
     _refresh();
   }
 
@@ -210,7 +219,8 @@ class _DashboardPageState extends State<DashboardPage> {
       });
 
   Future<void> _translate() async {
-    final translated = await _client.translate(_probe);
+    // Use the native FFI layer to translate the guest path.
+    final translated = vcore.translatePath(_probe);
     _toast(translated);
   }
 
