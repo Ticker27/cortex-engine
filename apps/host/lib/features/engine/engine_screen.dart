@@ -135,6 +135,12 @@ class _EngineScreenState extends State<EngineScreen> {
                 ? '…'
                 : _capabilityText(snapshot.capabilities),
             'engine state': snapshot?.engineState ?? '…',
+            if (snapshot?.nativeLoadError != null)
+              'native load error': snapshot!.nativeLoadError!,
+            if (snapshot?.bindError != null)
+              'bind diagnostics': snapshot!.bindError!,
+            if (snapshot?.eventDiagnostics != null)
+              'event diagnostics': snapshot!.eventDiagnostics!,
           }),
           const SizedBox(height: 16),
           Text('Engine', style: Theme.of(context).textTheme.titleMedium),

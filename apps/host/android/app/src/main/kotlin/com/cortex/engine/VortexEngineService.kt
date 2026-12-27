@@ -43,9 +43,30 @@ class VortexEngineService : Service() {
 
     private val eventQueue = BoundedEventQueue<QueuedEvent>(EVENT_QUEUE_CAPACITY)
 
-    private val dispatcherThread = Thread(::dispatchLoop, "vortex-event-dispatcher")
+    private val dispatcherLock = Object()
+
+    private var dispatcherThread = newDispatcherThread()
+
+    private fun newDispatcherThread(): Thread =
+        Thread(::dispatchLoop, "vortex-event-dispatcher")
+
+    /**
+     * Starts the dispatcher if needed. Self-healing by design: a lost start
+     * (or a dead thread) must never silently black-hole events again —
+     * emit() calls this on every event, and onCreate calls it up front.
+     */
+    private fun ensureDispatcherRunning() {
+        synchronized(dispatcherLock) {
+            if (!dispatcherThread.isAlive) {
+                dispatcherThread = newDispatcherThread()
+                dispatcherThread.start()
+                Log.i(TAG, "event dispatcher (re)started")
+            }
+        }
+    }
 
     private fun emit(eventType: String, detail: String) {
+        ensureDispatcherRunning()
         val event = QueuedEvent(
             eventType = eventType,
             detail = detail,
@@ -64,6 +85,11 @@ class VortexEngineService : Service() {
     private fun dispatchLoop() {
         while (!Thread.currentThread().isInterrupted) {
             val event = eventQueue.poll(100) ?: continue
+            Log.i(
+                TAG,
+                "event delivered seq=${event.seq} type=${event.eventType} " +
+                    "callbacks=${callbacks.size}",
+            )
             for (callback in callbacks) {
                 try {
                     callback.onEvent(
@@ -103,6 +129,11 @@ class VortexEngineService : Service() {
         }
 
         override fun getNativeLoadError(): String? = NativeEngine.loadError
+
+        override fun getEventDiagnostics(): String =
+            "queueSize=${eventQueue.size} dropped=${eventQueue.droppedCount} " +
+                "callbacks=${callbacks.size} dispatcherAlive=${dispatcherThread.isAlive} " +
+                "nextSeq=$sequence"
 
         override fun initialize(config: VortexEngineConfig?): Int {
             if (config == null) return VortexErrorCodes.INVALID_ARGUMENT
@@ -178,6 +209,7 @@ class VortexEngineService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        ensureDispatcherRunning()
         // Touching NativeEngine here forces the library load attempt in the
         // :engine process at service creation (not mid-Binder-call), and the
         // outcome is captured in NativeEngine.loadError for diagnostics.

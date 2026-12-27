@@ -74,8 +74,43 @@ Warnings ที่พบและประเมินแล้วว่าไ�
 - `Access denied: vendor.boostfwk.frameprefetcher` / `vendor.migl.debug` —
   vendor properties ที่ emulator จำกัดสิทธิ์ ไม่เกี่ยวกับแอป
 
-ยัง**ไม่ได้**พิสูจน์ในรอบนี้ (คงสถานะ PARTIAL): session flow ครบวงจรผ่าน UI/JNI
-(create→start→pause→resume→stop→destroy), invalid transition ผ่าน UI,
+### อัปเดต 2026-12-28 03:41 — session flow บนหน้าจอ (ผู้ใช้รายงานภาพล่าสุด)
+
+Events ใน UI เรียงลำดับ 1–9 ส่งจาก Engine Service ผ่าน AIDL callback ถึง Dart สำเร็จ:
+
+| # | Event | ผล | ตีความ |
+|---|---|---|---|
+| 1 | `ENGINE_READY` | `OK` | initialize ผ่าน (สอดคล้อง logcat รอบ 03:08) |
+| 2 | `SESSION_CREATED id=demo-session` | `OK` | create สำเร็จ (`CREATED`) |
+| 3–4 | `SESSION_PAUSED` | `INVALID_STATE` ×2 | pause ขณะ `CREATED` ถูกปฏิเสธอย่าง deterministic ตาม state machine |
+| 5 | `SESSION_RUNNING` | `INVALID_STATE` | resume ขณะ `CREATED` ถูกปฏิเสธเช่นกัน |
+| 6 | `SESSION_STOPPED` | `OK` | stop จาก `CREATED` → `STOPPED` สำเร็จ |
+| 7 | `SESSION_STOPPED` | `INVALID_STATE` | stop ซ้ำบน `STOPPED` ถูกปฏิเสธ |
+| 8 | `SESSION_DESTROYED` | `OK` | destroy สำเร็จ handle ถูกลบจาก registry |
+| 9 | `SESSION_RUNNING` | `NOT_FOUND` | start/resume หลัง destroy → lookup ไม่พบ (ถูกต้อง) |
+
+ผลลัพธ์ล่าสุดบนการ์ด: `result=NOT_FOUND (3)`, `engineState=READY`,
+`sessionState=NOT_FOUND` — engine ยัง `READY` ปกติหลัง session ถูก destroy
+
+### อัปเดต 2026-12-28 04:24 — valid cycle: RPC ตรงหมด แต่ Events ไม่มา (regression)
+
+ผู้ใช้กดลำดับ `Initialize → Create → Start → Pause → Resume → State` (และจบด้วย
+Destroy ตามเช็กลิสต์) แล้วรายงานว่า **ผลลัพธ์แต่ละขั้นตรงหมด**; ภาพหน้าจอสุดท้าย
+สอดคล้อง: `OK (0)`, engine `READY`, session `NOT_FOUND` หลัง destroy —
+ยืนยัน valid-cycle RPC states บนอุปกรณ์แล้ว
+
+อย่างไรก็ตามส่วน Events ในภาพยังขึ้น `(no events yet)` — ตรวจโค้ดพบว่า
+`dispatcherThread.start()` ใน `VortexEngineService.onCreate` หายไปจากไฟล์จริง
+(edit รอบ bounded-queue ถูกทับหายจากการแก้ไฟล์เดียวกันแบบขนาน) thread จึงไม่เคย
+เริ่มทำงาน events ค้างใน queue ไม่ถูกส่งไป Dart เลย (RPC เป็นคำตอบตรงจึงไม่กระทบ)
+
+แก้ไขแล้ว: `ensureDispatcherRunning()` — start ใน `onCreate` และเรียกซ่อมตัวเอง
+ทุก `emit()` (สร้าง thread ใหม่ถ้าตาย), เพิ่ม log `event delivered seq=…` ทุก event
+และ AIDL `getEventDiagnostics()` แสดงสถานะ queue/dispatcher บนหน้าจอ
+(พร้อมคืนฟิลด์ `bindError`/`nativeLoadError` ใน Dart snapshot ที่หลุดไปด้วยสาเหตุเดียวกัน)
+รอติดตั้ง APK ชุดใหม่แล้วยืนยันว่า Events ขึ้นครบ `ENGINE_READY…SESSION_DESTROYED`
+
+ยัง**ไม่ได้**พิสูจน์ (คงสถานะ PARTIAL): Events หลังแก้ dispatcher บนอุปกรณ์,
 Binder death + reconnect (kill engine PID), Activity recreation,
 และอุปกรณ์กายภาพจริง (รอบนี้เป็น emulator)
 
@@ -95,12 +130,11 @@ Binder death + reconnect (kill engine PID), Activity recreation,
 ## Next steps (ตามลำดับ Phase ในสเปก)
 
 1. เจ้าของโครงการยืนยัน ADR-001…008 (โดยเฉพาะ SDK/ABI ใน ADR-008)
-2. ทดสอบบน emulator/เครื่องจริงส่วนที่เหลือจากหลักฐาน 2026-12-28:
-   valid cycle บนอุปกรณ์ — `Create → Start (RUNNING) → Pause (PAUSED) →
-   Resume (RUNNING) → State → Stop → Destroy` (รอบ 03:41 ผู้ใช้กด Pause/Resume
-   ก่อน Start จึงได้ `INVALID_STATE` แทน ซึ่งถูกต้องแต่ยังไม่ครอบคลุม valid cycle),
-   Binder death (kill engine PID แล้ว Initialize ใหม่ต้อง rebind PID ใหม่),
+2. ติดตั้ง APK ชุดแก้ dispatcher แล้วทวนเช็กลิสต์ข้อ 1 ใน `docs/TESTING_EMULATOR.md`
+   เพื่อยืนยันว่า Events ขึ้นครบ (valid-cycle RPC states ยืนยันแล้วเมื่อ 04:24
+   แต่ Events ใน build นั้นไม่ถูกส่งเพราะ dispatcher ไม่ได้ start),
+   จากนั้น Binder death (kill engine PID แล้ว Initialize ใหม่ต้อง rebind PID ใหม่)
    และ Activity recreation โดยไม่เกิด listener ซ้ำ
-3. เปิด Phase 05 PR-05.3: ผูก native event callback → bounded AIDL queue
-   พร้อม backpressure policy และ race tests
+3. Phase 05 PR-05.3b: ผูก native event callback (`vortex_engine_set_event_callback`)
+   เข้า bounded queue เดียวกัน (contract ไม่เปลี่ยน) + race tests (PR-05.4)
 4. Phase 06: VFS implementation ตาม schema ที่วางไว้ + path-safety/quota/recovery tests

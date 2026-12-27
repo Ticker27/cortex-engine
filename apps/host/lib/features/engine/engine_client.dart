@@ -38,6 +38,9 @@ class EngineSnapshot {
     required this.protocolVersion,
     required this.capabilities,
     required this.engineState,
+    this.bindError,
+    this.nativeLoadError,
+    this.eventDiagnostics,
   });
 
   final bool connected;
@@ -45,11 +48,26 @@ class EngineSnapshot {
   final int capabilities;
   final String engineState;
 
+  /// Binder diagnostics from the host client (attempts/disconnects/lastError).
+  final String? bindError;
+
+  /// Failure to load libvcore.so inside :engine, if any.
+  final String? nativeLoadError;
+
+  /// Event queue/dispatcher state inside :engine (Phase 05 diagnostics).
+  final String? eventDiagnostics;
+
   factory EngineSnapshot.fromMap(Map<Object?, Object?> map) => EngineSnapshot(
         connected: map['connected'] == true,
         protocolVersion: _int(map, 'protocolVersion', -1),
         capabilities: _int(map, 'capabilities', 0),
         engineState: _string(map, 'engineState', 'UNKNOWN'),
+        bindError: map['bindError'] == null ? null : '${map['bindError']}',
+        nativeLoadError:
+            map['nativeLoadError'] == null ? null : '${map['nativeLoadError']}',
+        eventDiagnostics: map['eventDiagnostics'] == null
+            ? null
+            : '${map['eventDiagnostics']}',
       );
 }
 

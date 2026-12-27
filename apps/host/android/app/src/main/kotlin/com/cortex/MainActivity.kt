@@ -155,6 +155,7 @@ class MainActivity : FlutterActivity() {
             "capabilities" to runCatching { svc.capabilities }.getOrDefault(0),
             "engineState" to runCatching { svc.engineStatus }.getOrDefault("UNAVAILABLE"),
             "nativeLoadError" to runCatching { svc.nativeLoadError }.getOrNull(),
+            "eventDiagnostics" to runCatching { svc.eventDiagnostics }.getOrNull(),
         )
     }
 
