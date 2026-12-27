@@ -13,7 +13,7 @@
 | 02 | Flutter Host + Kotlin Host Controller | **PARTIAL** | Flutter shell + typed channel implemented; ยังไม่มี device test / Activity recreation test |
 | 03 | Isolated Engine Service + AIDL | **PARTIAL** | `:engine` service, AIDL typed contract, Binder client + death handling implemented; ยังไม่มีหลักฐาน PID ต่างกันบนเครื่องจริง — **device bug 2026-12-27:** ผู้ใช้ติดตั้งแล้วเห็น `UNAVAILABLE (bind timeout)`; แก้แล้วในรอบถัดไป (กัน native load พัง process + rebind หลังหลุด + diagnostics บน UI) รอติดตั้งซ้ำบนเครื่องจริงเพื่อยืนยัน |
 | 04 | C ABI + JNI + `libvcore.so` | **PARTIAL (emulator-verified)** | `libvcore.so` โหลดจาก `base.apk!/lib/arm64-v8a/` บน emulator สำเร็จ (`nativeLoadError=null`, JNI_OnLoad/RegisterNatives ผ่าน) และ `initialize` คืน `OK` ผ่าน JNI จริง; session operations ผ่าน JNI ยังต้องพิสูจน์ครบวงจร |
-| 05 | Engine/session lifecycle + event bridge | **PARTIAL (core + emulator)** | Core lifecycle + native event envelope + 46 host tests เสร็จ; บน emulator พิสูจน์ create/invalid-transition/stop/destroy + event ordering ผ่าน UI แล้ว (ภาพ 2026-12-28 03:41); **bounded event queue (256, drop-oldest) + dispatcher ใน Engine Service implement แล้ว** (`BoundedEventQueue` + unit tests) รอ CI/อุปกรณ์ยืนยัน — valid `RUNNING→PAUSED→RUNNING` cycle บนอุปกรณ์ (เช็กลิสต์ที่ `docs/TESTING_EMULATOR.md`), native callback→queue (PR-05.3b) และ race tests ตาม PR-05.4 ยังไม่ทำ |
+| 05 | Engine/session lifecycle + event bridge | **PARTIAL (core + emulator)** | Core lifecycle + native event envelope + 46 host tests เสร็จ; บน emulator พิสูจน์ create/invalid-transition/stop/destroy + event ordering ผ่าน UI แล้ว (ภาพ 2026-12-28 03:41); **bounded event queue (256, drop-oldest) + dispatcher ใน Engine Service implement แล้ว** (`BoundedEventQueue` + unit tests) **valid cycle บนอุปกรณ์ผ่านครบแล้ว (ภาพ 2026-12-28 04:38: Events #1–7 `OK` ครบผ่าน bounded queue)** — คงเหลือ: Binder-death + Activity recreation บนอุปกรณ์, native callback→queue (PR-05.3b) และ race tests (PR-05.4) |
 | 06 | VFS + metadata durability | **NOT STARTED** | มีเฉพาะ schema baseline ที่ `storage/schema/` |
 | 07 | Managed package registry/guest | **NOT STARTED** | มีเฉพาะ descriptor schema + validator ที่ `guest/manifest/` (validate ตัวอย่างผ่าน) |
 | 08–10 | Isolation, hardening, release eng. | **NOT STARTED** | โปรดอ่าน `docs/phases/phase-08…10-*.md` ประกอบ |
@@ -109,10 +109,31 @@ Destroy ตามเช็กลิสต์) แล้วรายงานว�
 และ AIDL `getEventDiagnostics()` แสดงสถานะ queue/dispatcher บนหน้าจอ
 (พร้อมคืนฟิลด์ `bindError`/`nativeLoadError` ใน Dart snapshot ที่หลุดไปด้วยสาเหตุเดียวกัน)
 รอติดตั้ง APK ชุดใหม่แล้วยืนยันว่า Events ขึ้นครบ `ENGINE_READY…SESSION_DESTROYED`
+(ผลรอบ 04:38 อยู่ด้านล่าง)
 
-ยัง**ไม่ได้**พิสูจน์ (คงสถานะ PARTIAL): Events หลังแก้ dispatcher บนอุปกรณ์,
-Binder death + reconnect (kill engine PID), Activity recreation,
-และอุปกรณ์กายภาพจริง (รอบนี้เป็น emulator)
+### อัปเดต 2026-12-28 04:38 — valid cycle ผ่านครบทั้ง RPC และ Events (gate §1 PASS)
+
+ติดตั้ง APK ชุดแก้ dispatcher (`c76e913`) แล้วกดลำดับเช็กลิสต์ข้อ 1 ครบ
+(`Initialize → Create → Start → Pause → Resume → State → Stop → Destroy`);
+ผู้ใช้รายงานว่า **"ครบและครบ"** และภาพหน้าจอยืนยัน Events บน UI:
+
+| # | Event | ตีความ |
+|---|---|---|
+| 1 | `ENGINE_READY error=OK` | initialize |
+| 2 | `SESSION_CREATED id=demo-session error=OK` | `CREATED` |
+| 3 | `SESSION_RUNNING id=demo-session error=OK` | `Start`: `CREATED→RUNNING` |
+| 4 | `SESSION_PAUSED id=demo-session error=OK` | `RUNNING→PAUSED` |
+| 5 | `SESSION_RUNNING id=demo-session error=OK` | `Resume`: `PAUSED→RUNNING` |
+| 6 | `SESSION_STOPPED id=demo-session error=OK` | `RUNNING→STOPPED` |
+| 7 | `SESSION_DESTROYED id=demo-session error=OK` | destroy; การ์ดสุดท้าย `OK (0)` / `READY` / `NOT_FOUND` |
+
+สรุป: valid cycle ผ่านครบทั้ง RPC states และ event delivery ผ่าน bounded
+queue (FIFO, seq 1–7 ต่อเนื่อง ไม่มี drop) — **emulator checklist §1 PASS**
+(§2 invalid transition พิสูจน์เทียบเท่าแล้วในรอบ 03:41)
+
+ยัง**ไม่ได้**พิสูจน์ (คงสถานะ PARTIAL): Binder death + reconnect (kill engine PID),
+Activity recreation, native callback→queue (PR-05.3b), race tests (PR-05.4),
+และอุปกรณ์กายภาพจริง (หลักฐานทั้งหมดเป็น emulator)
 
 ## Known limitations
 
@@ -130,11 +151,11 @@ Binder death + reconnect (kill engine PID), Activity recreation,
 ## Next steps (ตามลำดับ Phase ในสเปก)
 
 1. เจ้าของโครงการยืนยัน ADR-001…008 (โดยเฉพาะ SDK/ABI ใน ADR-008)
-2. ติดตั้ง APK ชุดแก้ dispatcher แล้วทวนเช็กลิสต์ข้อ 1 ใน `docs/TESTING_EMULATOR.md`
-   เพื่อยืนยันว่า Events ขึ้นครบ (valid-cycle RPC states ยืนยันแล้วเมื่อ 04:24
-   แต่ Events ใน build นั้นไม่ถูกส่งเพราะ dispatcher ไม่ได้ start),
-   จากนั้น Binder death (kill engine PID แล้ว Initialize ใหม่ต้อง rebind PID ใหม่)
-   และ Activity recreation โดยไม่เกิด listener ซ้ำ
+2. ทดสอบบน emulator ส่วนที่เหลือตาม `docs/TESTING_EMULATOR.md`: ข้อ 1 valid cycle
+   **PASS แล้ว (2026-12-28 04:38)**, ข้อ 2 invalid transition พิสูจน์เทียบเท่าแล้ว
+   (03:41) — คงเหลือข้อ 3 Binder death (kill engine PID แล้ว `Initialize` ใหม่
+   ต้อง rebind PID ใหม่โดยไม่เปิดแอปใหม่) และ Activity recreation
+   โดยไม่เกิด listener ซ้ำ (ทำเมื่อสะดวก/มี adb)
 3. Phase 05 PR-05.3b: ผูก native event callback (`vortex_engine_set_event_callback`)
    เข้า bounded queue เดียวกัน (contract ไม่เปลี่ยน) + race tests (PR-05.4)
 4. Phase 06: VFS implementation ตาม schema ที่วางไว้ + path-safety/quota/recovery tests

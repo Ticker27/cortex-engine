@@ -1,9 +1,9 @@
 # Emulator Test Checklist — Cortex Engine v1.0.0-beta
 
 ใช้กับ APK จาก GitHub Actions artifact `cortex-engine-apk` (PR #4)
-บน `emulator-5554` (arm64) — อัปเดตล่าสุดหลังหลักฐาน 2026-12-28 03:08/03:41
+บน `emulator-5554` (arm64) — อัปเดตล่าสุดหลังหลักฐาน 2026-12-28 03:08/03:41/04:24/04:38
 
-## 1. Valid session cycle (ยังค้างพิสูจน์บนอุปกรณ์)
+## 1. Valid session cycle — ✅ PASS (2026-12-28 04:38)
 
 กดตามลำดับนี้ **โดยไม่สลับลำดับ** สังเกตทั้งการ์ดผลลัพธ์และ Events:
 
@@ -18,13 +18,20 @@
 | 7 | `Stop` | `OK (0)`, session=`STOPPED` | `SESSION_STOPPED ... error=OK` |
 | 8 | `Destroy` | `OK (0)`, session=`NOT_FOUND` | `SESSION_DESTROYED ... error=OK` |
 
+ผลรอบ 04:38: Events #1–7 `OK` ครบตามลำดับ (`ENGINE_READY` … `SESSION_DESTROYED`)
+ผ่าน bounded queue/dispatcher — ดูหลักฐานใน `docs/IMPLEMENTATION_STATUS.md`
+
 หมายเหตุจากรอบ 03:41: การกด `Pause`/`Resume` ก่อน `Start` ให้
 `INVALID_STATE (2)` ซึ่ง**ถูกต้อง**ตาม state machine — รอบนี้ให้กดตามลำดับข้างบน
 
-## 2. Invalid transition (เสริม, ทำหลังข้อ 1)
+## 2. Invalid transition — ✅ พิสูจน์เทียบเท่าแล้ว (2026-12-28 03:41)
 
 สร้าง session ใหม่ด้วย ID อื่น (เช่น `probe-2`) แล้วกด `Pause` ก่อน `Start`
 ต้องได้ `INVALID_STATE (2)` และ engine ยัง `READY` จากนั้น `Destroy` ล้างทิ้ง
+
+สถานะ: พิสูจน์เทียบเท่าแล้วในรอบ 03:41 (Pause/Resume ขณะ `CREATED` →
+`INVALID_STATE` ซ้ำ 3 ครั้ง + engine ยัง `READY`) — ข้อนี้ถือว่าผ่านแล้ว
+ไม่ต้องทำซ้ำ เว้นแต่ต้องการทวน
 
 ## 3. Binder death + reconnect (เสริม, ต้องมี adb)
 
