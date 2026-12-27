@@ -123,6 +123,49 @@ class EngineEvent {
       );
 }
 
+class SessionFile {
+  const SessionFile({required this.path, required this.sizeBytes});
+
+  final String path;
+  final int sizeBytes;
+
+  factory SessionFile.fromLine(String line) {
+    final parts = line.split('\t');
+    return SessionFile(
+      path: parts.first,
+      sizeBytes: parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0,
+    );
+  }
+}
+
+class SessionFileReadResult {
+  const SessionFileReadResult({
+    required this.ok,
+    required this.errorName,
+    required this.content,
+    required this.engineState,
+  });
+
+  final bool ok;
+  final String errorName;
+  final String content;
+  final String engineState;
+}
+
+class SessionFileListResult {
+  const SessionFileListResult({
+    required this.ok,
+    required this.errorName,
+    required this.files,
+    required this.engineState,
+  });
+
+  final bool ok;
+  final String errorName;
+  final List<SessionFile> files;
+  final String engineState;
+}
+
 class EngineClient {
   static const MethodChannel _channel =
       MethodChannel('com.cortex/engine');
@@ -162,4 +205,78 @@ class EngineClient {
       _call('destroySession', id);
   Future<EngineResult> sessionState(String id) =>
       _call('getSessionState', id);
+
+  Future<EngineResult> writeSessionFile(
+    String id,
+    String filePath,
+    String content,
+  ) async {
+    final map = await _invoke('writeSessionFile', {
+      'sessionId': id,
+      'path': filePath,
+      'content': content,
+    });
+    return EngineResult.fromMap(map);
+  }
+
+  Future<EngineResult> deleteSessionFile(String id, String filePath) async {
+    final map = await _invoke('deleteSessionFile', {
+      'sessionId': id,
+      'path': filePath,
+    });
+    return EngineResult.fromMap(map);
+  }
+
+  Future<SessionFileReadResult> readSessionFile(
+    String id,
+    String filePath,
+  ) async {
+    final map = await _invoke('readSessionFile', {
+      'sessionId': id,
+      'path': filePath,
+    });
+    final engineState = _string(map, 'engineState', 'UNKNOWN');
+    final raw = _string(map, 'content', 'ERROR\tINTERNAL');
+    if (raw.startsWith('ERROR\t')) {
+      return SessionFileReadResult(
+        ok: false,
+        errorName: raw.substring(6).split('\n').first,
+        content: '',
+        engineState: engineState,
+      );
+    }
+    return SessionFileReadResult(
+      ok: true,
+      errorName: 'OK',
+      content: raw.startsWith('OK\n') ? raw.substring(3) : raw,
+      engineState: engineState,
+    );
+  }
+
+  Future<SessionFileListResult> listSessionFiles(String id) async {
+    final map = await _invoke('listSessionFiles', {'sessionId': id});
+    final engineState = _string(map, 'engineState', 'UNKNOWN');
+    final raw = _string(map, 'files', 'ERROR\tINTERNAL');
+    if (raw.startsWith('ERROR\t')) {
+      return SessionFileListResult(
+        ok: false,
+        errorName: raw.substring(6).split('\n').first,
+        files: const [],
+        engineState: engineState,
+      );
+    }
+    final files = raw.isEmpty
+        ? const <SessionFile>[]
+        : raw
+            .split('\n')
+            .where((line) => line.isNotEmpty)
+            .map(SessionFile.fromLine)
+            .toList();
+    return SessionFileListResult(
+      ok: true,
+      errorName: 'OK',
+      files: files,
+      engineState: engineState,
+    );
+  }
 }

@@ -7,6 +7,7 @@ import android.os.Process
 import android.os.RemoteException
 import android.os.SystemClock
 import android.util.Log
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 
@@ -29,6 +30,12 @@ class VortexEngineService : Service() {
 
     private val callbacks = CopyOnWriteArrayList<IVortexEventCallback>()
     private val sequence = AtomicLong(1)
+
+    // First usable Phase 06 slice: text files in a per-session workspace
+    // under app-private storage, owned by this :engine process.
+    private val fileStore: SessionFileStore by lazy {
+        SessionFileStore(File(filesDir, "vfs"))
+    }
 
     // Phase 05 bounded event queue (§10): Binder threads only enqueue
     // (non-blocking); a single dispatcher thread delivers in FIFO order, so a
@@ -148,6 +155,9 @@ class VortexEngineService : Service() {
                 "initialize rc=${VortexErrorCodes.name(rc)} loadError=${NativeEngine.loadError}",
             )
             if (rc == VortexErrorCodes.OK) {
+                if (config.storageQuotaBytes > 0) {
+                    runCatching { fileStore.setQuotaBytes(config.storageQuotaBytes) }
+                }
                 emit("ENGINE_READY", "error=${VortexErrorCodes.name(rc)}")
             }
             return rc
@@ -189,6 +199,144 @@ class VortexEngineService : Service() {
         override fun getSessionState(sessionId: String?): String {
             if (sessionId.isNullOrBlank()) return "NOT_FOUND"
             return withNative("FAILED") { NativeEngine.nativeGetSessionState(sessionId) }
+        }
+
+        private fun liveSessionStatus(sessionId: String?): Int {
+            if (sessionId.isNullOrBlank()) return VortexErrorCodes.INVALID_ARGUMENT
+            if (NativeEngine.loadError != null) return VortexErrorCodes.INTERNAL
+            val engineState = withNative("FAILED") { NativeEngine.nativeGetEngineState() }
+            if (engineState == "UNINITIALIZED" || engineState == "STOPPED") {
+                return VortexErrorCodes.NOT_INITIALIZED
+            }
+            if (engineState == "FAILED") return VortexErrorCodes.INTERNAL
+            val sessionState = withNative("FAILED") {
+                NativeEngine.nativeGetSessionState(sessionId)
+            }
+            return when (sessionState) {
+                "FAILED" -> VortexErrorCodes.INTERNAL
+                "NOT_FOUND" -> VortexErrorCodes.NOT_FOUND
+                else -> VortexErrorCodes.OK
+            }
+        }
+
+        private fun fileErrorEnvelope(code: Int): String =
+            "ERROR\t${VortexErrorCodes.name(code)}"
+
+        private fun emitFileEvent(
+            eventType: String,
+            sessionId: String,
+            path: String,
+            rc: Int,
+            sizeBytes: Long = -1,
+        ) {
+            val safePath = path.replace(Regex("[\\r\\n\\t]"), "_")
+            val sizePart = if (sizeBytes >= 0) " size=$sizeBytes" else ""
+            emit(eventType, "id=$sessionId path=$safePath error=${VortexErrorCodes.name(rc)}$sizePart")
+        }
+
+        override fun writeSessionFile(
+            sessionId: String?,
+            path: String?,
+            content: String?,
+        ): Int {
+            if (sessionId.isNullOrBlank() || path.isNullOrBlank()) {
+                return VortexErrorCodes.INVALID_ARGUMENT
+            }
+            val sid = sessionId!!
+            val filePath = path!!
+            val live = liveSessionStatus(sid)
+            if (live != VortexErrorCodes.OK) {
+                emitFileEvent("FILE_SAVE_FAILED", sid, filePath, live)
+                return live
+            }
+            return try {
+                val saved = fileStore.write(sid, filePath, content ?: "")
+                emitFileEvent("FILE_SAVED", sid, filePath, VortexErrorCodes.OK, saved.sizeBytes)
+                VortexErrorCodes.OK
+            } catch (e: SessionFileStore.Failure) {
+                emitFileEvent("FILE_SAVE_FAILED", sid, filePath, e.status)
+                e.status
+            } catch (t: Throwable) {
+                Log.w(TAG, "session file write failed", t)
+                emitFileEvent("FILE_SAVE_FAILED", sid, filePath, VortexErrorCodes.INTERNAL)
+                VortexErrorCodes.INTERNAL
+            }
+        }
+
+        override fun readSessionFile(sessionId: String?, path: String?): String {
+            if (sessionId.isNullOrBlank() || path.isNullOrBlank()) {
+                return fileErrorEnvelope(VortexErrorCodes.INVALID_ARGUMENT)
+            }
+            val sid = sessionId!!
+            val filePath = path!!
+            val live = liveSessionStatus(sid)
+            if (live != VortexErrorCodes.OK) {
+                emitFileEvent("FILE_LOAD_FAILED", sid, filePath, live)
+                return fileErrorEnvelope(live)
+            }
+            return try {
+                val content = fileStore.read(sid, filePath)
+                emitFileEvent(
+                    "FILE_LOADED", sid, filePath, VortexErrorCodes.OK,
+                    content.toByteArray(Charsets.UTF_8).size.toLong(),
+                )
+                "OK\n$content"
+            } catch (e: SessionFileStore.Failure) {
+                emitFileEvent("FILE_LOAD_FAILED", sid, filePath, e.status)
+                fileErrorEnvelope(e.status)
+            } catch (t: Throwable) {
+                Log.w(TAG, "session file read failed", t)
+                emitFileEvent("FILE_LOAD_FAILED", sid, filePath, VortexErrorCodes.INTERNAL)
+                fileErrorEnvelope(VortexErrorCodes.INTERNAL)
+            }
+        }
+
+        override fun listSessionFiles(sessionId: String?): String {
+            if (sessionId.isNullOrBlank()) {
+                return fileErrorEnvelope(VortexErrorCodes.INVALID_ARGUMENT)
+            }
+            val sid = sessionId!!
+            val live = liveSessionStatus(sid)
+            if (live != VortexErrorCodes.OK) {
+                emitFileEvent("FILES_LIST_FAILED", sid, "", live)
+                return fileErrorEnvelope(live)
+            }
+            return try {
+                val entries = fileStore.list(sid)
+                emit("FILES_LISTED", "id=$sid count=${entries.size} error=OK")
+                entries.joinToString("\n") { "${it.path}\t${it.sizeBytes}" }
+            } catch (t: Throwable) {
+                Log.w(TAG, "session file list failed", t)
+                emitFileEvent("FILES_LIST_FAILED", sid, "", VortexErrorCodes.INTERNAL)
+                fileErrorEnvelope(VortexErrorCodes.INTERNAL)
+            }
+        }
+
+        override fun deleteSessionFile(sessionId: String?, path: String?): Int {
+            if (sessionId.isNullOrBlank() || path.isNullOrBlank()) {
+                return VortexErrorCodes.INVALID_ARGUMENT
+            }
+            val sid = sessionId!!
+            val filePath = path!!
+            val live = liveSessionStatus(sid)
+            if (live != VortexErrorCodes.OK) {
+                emitFileEvent("FILE_DELETE_FAILED", sid, filePath, live)
+                return live
+            }
+            return try {
+                val deleted = fileStore.delete(sid, filePath)
+                emitFileEvent(
+                    "FILE_DELETED", sid, filePath, VortexErrorCodes.OK, deleted.sizeBytes,
+                )
+                VortexErrorCodes.OK
+            } catch (e: SessionFileStore.Failure) {
+                emitFileEvent("FILE_DELETE_FAILED", sid, filePath, e.status)
+                e.status
+            } catch (t: Throwable) {
+                Log.w(TAG, "session file delete failed", t)
+                emitFileEvent("FILE_DELETE_FAILED", sid, filePath, VortexErrorCodes.INTERNAL)
+                VortexErrorCodes.INTERNAL
+            }
         }
 
         override fun registerCallback(callback: IVortexEventCallback?) {

@@ -6,6 +6,7 @@ import com.cortex.engine.EngineClient
 import com.cortex.engine.IVortexEngineService
 import com.cortex.engine.VortexEngineConfig
 import com.cortex.engine.VortexErrorCodes
+import com.cortex.engine.SessionFileStore
 import com.cortex.engine.VortexProtocol
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -60,7 +61,7 @@ class MainActivity : FlutterActivity() {
                                 VortexEngineConfig(
                                     apiVersion = VortexProtocol.API_VERSION,
                                     maxSessions = 16,
-                                    storageQuotaBytes = 0L,
+                                    storageQuotaBytes = SessionFileStore.DEFAULT_QUOTA_BYTES,
                                 ),
                             )
                             resultPayload(rc, svc, null)
@@ -93,6 +94,43 @@ class MainActivity : FlutterActivity() {
                             "errorName" to VortexErrorCodes.name(VortexErrorCodes.OK),
                             "engineState" to svc.engineStatus,
                             "sessionState" to svc.getSessionState(id),
+                        )
+                    }
+                    "writeSessionFile" -> {
+                        val filePath = call.argument<String>("path") ?: ""
+                        val content = call.argument<String>("content") ?: ""
+                        sessionCall(result, call.argument<String>("sessionId")) { svc, id ->
+                            resultPayload(svc.writeSessionFile(id, filePath, content), svc, id)
+                        }
+                    }
+                    "deleteSessionFile" -> {
+                        val filePath = call.argument<String>("path") ?: ""
+                        sessionCall(result, call.argument<String>("sessionId")) { svc, id ->
+                            resultPayload(svc.deleteSessionFile(id, filePath), svc, id)
+                        }
+                    }
+                    "readSessionFile" -> {
+                        val filePath = call.argument<String>("path") ?: ""
+                        sessionCall(result, call.argument<String>("sessionId")) { svc, id ->
+                            mapOf(
+                                "errorCode" to VortexErrorCodes.OK,
+                                "errorName" to VortexErrorCodes.name(VortexErrorCodes.OK),
+                                "engineState" to svc.engineStatus,
+                                "sessionState" to svc.getSessionState(id),
+                                "content" to svc.readSessionFile(id, filePath),
+                            )
+                        }
+                    }
+                    "listSessionFiles" -> sessionCall(
+                        result,
+                        call.argument<String>("sessionId"),
+                    ) { svc, id ->
+                        mapOf(
+                            "errorCode" to VortexErrorCodes.OK,
+                            "errorName" to VortexErrorCodes.name(VortexErrorCodes.OK),
+                            "engineState" to svc.engineStatus,
+                            "sessionState" to svc.getSessionState(id),
+                            "files" to svc.listSessionFiles(id),
                         )
                     }
                     else -> result.notImplemented()

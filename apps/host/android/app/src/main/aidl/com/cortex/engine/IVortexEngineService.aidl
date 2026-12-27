@@ -27,6 +27,11 @@ interface IVortexEngineService {
     int destroySession(String sessionId);
     String getSessionState(String sessionId);
 
+    int writeSessionFile(String sessionId, String path, String content);
+    String readSessionFile(String sessionId, String path);
+    String listSessionFiles(String sessionId);
+    int deleteSessionFile(String sessionId, String path);
+
     void registerCallback(IVortexEventCallback callback);
     void unregisterCallback(IVortexEventCallback callback);
 }
