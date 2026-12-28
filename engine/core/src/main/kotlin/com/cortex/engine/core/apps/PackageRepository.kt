@@ -1,85 +1,176 @@
 package com.cortex.engine.core.apps
 
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.content.pm.ResolveInfo
 import com.cortex.engine.core.EngineLog
-import com.cortex.engine.core.storage.RootLayout
-import com.cortex.engine.core.storage.UidConfig
-import com.cortex.engine.core.storage.UserConfig
 import java.io.File
-import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * Installed-app index (`root/system/packages.json`).
+ * The engine's index of installed guest apps.
  *
- * The per-app `package.conf` under `root/data/app/<pkg>/` is the human-readable
- * mirror; this file is the one the engine reads at startup. Mutations are
- * serialized and the write is a rename, so a kill mid-install leaves the previous
- * index intact.
+ * Every guest APK that has been installed (via [AppInstaller]) is recorded
+ * here. The index is the single source of truth that [GuestPackageManager]
+ * reads from when spoofing package queries.
+ *
+ * The index is loaded once at [Engine.install] and kept in memory. Writes go
+ * to `packages.json` in the system tree; the file is the on-disk snapshot,
+ * the in-memory list is the live view.
  */
 object PackageRepository {
 
-    private const val TAG = "Cortex.Packages"
-    private const val FILE_NAME = "packages.json"
-
-    private val lock = Any()
-    private val apps = CopyOnWriteArrayList<InstalledApp>()
+    private const val TAG = "Cortex.PackageRepo"
 
     @Volatile
-    private var loaded = false
+    private var apps: List<InstalledApp> = emptyList()
 
-    private fun indexFile(context: Context): File =
-        File(RootLayout.system(context), FILE_NAME)
+    @Volatile
+    private var loaded: Boolean = false
 
+    /**
+     * Load the index from disk. Called by [Engine.install] in every process.
+     */
+    @Synchronized
     fun load(context: Context) {
         if (loaded) return
-        synchronized(lock) {
-            if (loaded) return
-            RootLayout.prepare(context)
-            UserConfig.load(context)
-            UidConfig.load(context)
-            apps.clear()
-            apps.addAll(InstalledApp.load(indexFile(context)))
-            loaded = true
-            EngineLog.i(TAG, "loaded ${apps.size} app(s), users=${UserConfig.all().size}")
-        }
+        val file = com.cortex.engine.core.storage.RootLayout.packagesIndex()
+        apps = InstalledApp.loadAll(file)
+        loaded = true
+        EngineLog.i(TAG, "loaded ${apps.size} installed apps")
     }
 
-    fun all(): List<InstalledApp> = apps.toList()
-
-    fun find(packageName: String): InstalledApp? = apps.firstOrNull { it.packageName == packageName }
-
-    fun isInstalled(packageName: String): Boolean = find(packageName) != null
-
-    fun upsert(context: Context, app: InstalledApp) {
-        synchronized(lock) {
-            apps.removeAll { it.packageName == app.packageName }
-            apps.add(app)
-            persist(context)
-        }
-        EngineLog.i(TAG, "installed ${app.packageName} v${app.versionCode} (${app.activities.size} activities)")
+    /**
+     * Persist the current index to disk. Called after every install/uninstall.
+     */
+    @Synchronized
+    fun persist(): Boolean {
+        val file = com.cortex.engine.core.storage.RootLayout.packagesIndex()
+        return InstalledApp.saveAll(apps, file)
     }
 
-    fun remove(context: Context, packageName: String): Boolean {
-        val removed = synchronized(lock) {
-            val hit = apps.removeAll { it.packageName == packageName }
-            if (hit) persist(context)
-            hit
-        }
-        if (removed) {
-            RootLayout.appDir(context, packageName).deleteRecursively()
-            RootLayout.userData(context, packageName, 0).deleteRecursively()
-            UidConfig.release(context, packageName)
-            EngineLog.i(TAG, "removed $packageName")
-        }
+    /**
+     * Add or update an app in the index and persist immediately.
+     */
+    @Synchronized
+    fun upsert(app: InstalledApp) {
+        apps = apps.filterNot { it.packageName == app.packageName } + app
+        persist()
+        EngineLog.i(TAG, "index updated: ${app.packageName}")
+    }
+
+    /**
+     * Remove an app from the index and persist immediately.
+     */
+    @Synchronized
+    fun remove(packageName: String): Boolean {
+        val removed = apps.any { it.packageName == packageName }
+        apps = apps.filterNot { it.packageName == packageName }
+        if (removed) persist()
         return removed
     }
 
-    private fun persist(context: Context) {
-        InstalledApp.save(indexFile(context), apps.toList())
-    }
+    @Synchronized
+    fun isInstalled(packageName: String): Boolean = apps.any { it.packageName == packageName }
 
-    internal fun reset() {
-        apps.clear()
+    @Synchronized
+    fun get(packageName: String): InstalledApp? = apps.firstOrNull { it.packageName == packageName }
+
+    @Synchronized
+    fun all(): List<InstalledApp> = apps.toList()
+
+    @Synchronized
+    fun getUid(packageName: String): Int? = get(packageName)?.uid
+
+    /** Teardown: reset the in-memory index. */
+    @Synchronized
+    fun reset() {
+        apps = emptyList()
         loaded = false
     }
+
+    // ---- queries used by GuestPackageManager ------------------------------
+
+    @Synchronized
+    fun getPackageInfo(packageName: String): PackageInfo? {
+        val app = get(packageName) ?: return null
+        return PackageInfo().apply {
+            packageName = app.packageName
+            versionName = app.versionName
+            versionCode = app.versionCode
+            applicationInfo = getApplicationInfo(packageName)
+        }
+    }
+
+    @Synchronized
+    fun getApplicationInfo(packageName: String): ApplicationInfo? {
+        val app = get(packageName) ?: return null
+        return ApplicationInfo().apply {
+            name = packageName
+            packageName = app.packageName
+            label = app.label
+            sourceDir = app.apkPath
+            dataDir = app.realDataDir().absolutePath
+            nativeLibraryDir = app.nativeLibDir
+            flags = ApplicationInfo.FLAG_SYSTEM_APP or ApplicationInfo.FLAG_INSTALLED
+            minSdkVersion = app.minSdk
+            targetSdkVersion = app.targetSdk
+        }
+    }
+
+    @Synchronized
+    fun getActivityInfo(packageName: String, className: String?): ActivityInfo? {
+        val app = get(packageName) ?: return null
+        return ActivityInfo().apply {
+            this.packageName = app.packageName
+            this.name = className ?: ""
+            applicationInfo = getApplicationInfo(packageName)
+        }
+    }
+
+    @Synchronized
+    fun getInstalledPackages(): List<PackageInfo> = apps.map { app ->
+        PackageInfo().apply {
+            packageName = app.packageName
+            versionName = app.versionName
+            versionCode = app.versionCode
+            applicationInfo = getApplicationInfo(app.packageName)
+        }
+    }
+
+    @Synchronized
+    fun getInstalledApplications(): List<ApplicationInfo> = apps.mapNotNull { getApplicationInfo(it.packageName) }
+
+    @Synchronized
+    fun queryIntentActivities(intent: Intent?): List<ResolveInfo> {
+        if (intent == null) return emptyList()
+        return apps.mapNotNull { app ->
+            ResolveInfo().apply {
+                resolveActivityInfo = ActivityInfo().apply {
+                    packageName = app.packageName
+                    name = intent.component?.className ?: ""
+                    applicationInfo = getApplicationInfo(app.packageName)
+                }
+                resolvePackageName = app.packageName
+            }
+        }
+    }
+
+    @Synchronized
+    fun resolveActivity(intent: Intent?): ResolveInfo? {
+        if (intent == null) return null
+        return queryIntentActivities(intent).firstOrNull()
+    }
+
+    @Synchronized
+    fun getPackageArchiveInfo(apkPath: String): PackageInfo? {
+        val app = apps.firstOrNull { it.apkPath == apkPath } ?: return null
+        return getPackageInfo(app.packageName)
+    }
+
+    @Synchronized
+    fun getApplicationLabel(packageName: String): CharSequence? =
+        get(packageName)?.label ?: packageName
 }

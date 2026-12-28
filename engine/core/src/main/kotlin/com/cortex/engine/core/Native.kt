@@ -3,73 +3,85 @@ package com.cortex.engine.core
 import android.util.Log
 
 /**
- * The only Java↔C++ surface of the engine.
+ * JNI bridge to `libengine.so`.
  *
- * Every method degrades to a no-op when the shared library is missing so that a
- * host built without the NDK still starts and can be unit-tested; the failure is
- * reported once through [available] instead of crashing on first touch.
- *
- * The `external` declarations below are the exact set registered by
- * `jni_bridge.cpp`'s `JNI_OnLoad` — `tools/audit.py` fails the build when the
- * two lists drift apart.
+ * Every native call goes through this object. It is a thin, stateless shim:
+ * no caching, no business logic, no assumptions about call order. The Kotlin
+ * side owns the rule set; the native side owns the enforcement.
  */
 object Native {
 
     private const val TAG = "Cortex.Native"
-
-    @Volatile
-    var available: Boolean = false
-        private set
+    private const val LIB_NAME = "engine"
 
     init {
-        available = try {
-            System.loadLibrary("engine")
-            true
-        } catch (t: UnsatisfiedLinkError) {
-            Log.w(TAG, "libengine.so missing: native layer disabled", t)
-            false
+        runCatching { System.loadLibrary(LIB_NAME) }.onFailure {
+            Log.e(TAG, "failed to load $LIB_NAME", it)
+            throw it
         }
     }
 
-    /** @return true when the native layer accepted the SDK level. */
-    fun init(sdkInt: Int): Boolean = if (available) nativeInit(sdkInt) else false
+    // ---- io_policy mirror --------------------------------------------------
 
+    /** Mirrors a Kotlin-side rule into the native hook table. */
     fun addIoRule(from: String, to: String, uid: Int, flags: Int) {
-        if (available) nativeAddIoRule(from, to, uid, flags)
+        nativeAddIoRule(from, to, uid, flags)
     }
 
+    /** Removes a rule from the native table. */
     fun removeIoRule(from: String, uid: Int): Boolean =
-        available && nativeRemoveIoRule(from, uid)
+        nativeRemoveIoRule(from, uid)
 
-    fun translate(path: String): String =
-        if (available) nativeTranslate(path) ?: path else path
+    /** Translate [path] using the native rule set (same logic, native-side). */
+    fun translatePath(path: String, uid: Int): String =
+        nativeTranslatePath(path, uid) ?: path
 
-    fun isDenied(path: String): Boolean = available && nativeIsDenied(path)
+    /** True when the native rule set denies [path]. */
+    fun isDenied(path: String, uid: Int): Boolean = nativeIsDenied(path, uid)
 
-    /** True when [path] is covered by a non-deny rule (belongs to the sandbox). */
-    fun isManaged(path: String): Boolean = available && nativeIsManaged(path)
+    fun clearIoRules() = nativeClearIoRules()
 
-    fun clearIoRules() {
-        if (available) nativeClearIoRules()
-    }
+    fun ioRuleCount(): Int = nativeIoRuleCount()
 
-    fun ioRuleCount(): Int = if (available) nativeIoRuleCount() else 0
+    // ---- syscall hooks ----------------------------------------------------
 
-    /** Installs the syscall hooks. Idempotent, safe to call per process. */
-    fun installHooks(): Boolean = available && nativeInstallHooks()
+    fun installSyscallHooks(): Boolean = nativeInstallSyscallHooks()
 
-    fun hookCount(): Int = if (available) nativeHookCount() else 0
+    fun uninstallSyscallHooks() = nativeUninstallSyscallHooks()
 
-    // --- native -------------------------------------------------------------
+    fun isSyscallHooksInstalled(): Boolean = nativeIsSyscallHooksInstalled()
 
-    private external fun nativeInit(sdkInt: Int): Boolean
+    // ---- engine identity --------------------------------------------------
+
+    fun engineVersion(): String = nativeEngineVersion()
+
+    // ---- native method declarations (must match jni_bridge.cpp) ------------
+
     private external fun nativeAddIoRule(from: String, to: String, uid: Int, flags: Int)
     private external fun nativeRemoveIoRule(from: String, uid: Int): Boolean
-    private external fun nativeTranslate(path: String): String?
-    private external fun nativeIsDenied(path: String): Boolean
-    private external fun nativeIsManaged(path: String): Boolean
+    private external fun nativeTranslatePath(path: String, uid: Int): String?
+    private external fun nativeIsDenied(path: String, uid: Int): Boolean
     private external fun nativeClearIoRules()
     private external fun nativeIoRuleCount(): Int
-    private external fun nativeInstallHooks(): Boolean
-    private external fun nativeHookCount(): Int
+
+    private external fun nativeInstallSyscallHooks(): Boolean
+    private external fun nativeUninstallSyscallHooks()
+    private external fun nativeIsSyscallHooksInstalled(): Boolean
+
+    private external fun nativeEngineVersion(): String
+
+    /**
+     * Called once by [EngineLog] when a native-side message needs to reach the
+     * Java log. This is the reverse channel: native → Kotlin.
+     */
+    @Suppress("unused")
+    private fun nativeLog(level: Int, message: String) {
+        val log = when (level) {
+            'I'.code -> Log.i(TAG, message)
+            'W'.code -> Log.w(TAG, message)
+            'E'.code -> Log.e(TAG, message)
+            else -> Log.d(TAG, message)
+        }
+        // `log` is the result of the branch; discard.
+    }
 }

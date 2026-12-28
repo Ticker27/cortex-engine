@@ -2,13 +2,14 @@ package com.cortex.engine.core
 
 import android.os.Binder
 import android.os.Parcel
-import com.cortex.engine.api.EngineContract
 
 /**
  * What the server receives back from an attached client process.
  *
  * It is a plain Binder (not AIDL): the client answers on `onTransact` so the
  * server can ask for slot state without a round-trip through the framework.
+ * The server stores this binder in its service registry so it can query the
+ * client directly after attach.
  */
 class ClientBinder(val config: ClientConfig) : Binder() {
 

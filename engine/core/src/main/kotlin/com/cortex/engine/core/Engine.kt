@@ -6,9 +6,9 @@ import android.os.Build
 import com.cortex.engine.api.EngineRole
 import com.cortex.engine.api.IEngine
 import com.cortex.engine.api.IServiceRegistry
-import com.cortex.engine.api.ISlotAllocator
 import com.cortex.engine.api.IIoPolicy
 import com.cortex.engine.api.InMemoryServiceRegistry
+import com.cortex.engine.api.ISlotAllocator
 import com.cortex.engine.api.SlotAllocator
 import com.cortex.engine.core.apps.GuestClassLoaders
 import com.cortex.engine.core.apps.PackageRepository
@@ -72,20 +72,16 @@ object Engine : IEngine {
     fun install(context: Context) {
         if (installed) return
 
-        // In Application.attachBaseContext the application context is still null,
-        // so keep the context we were handed and upgrade it later.
         val app = context.applicationContext ?: context
         appContext = app
         processName = resolveProcessName(app)
         role = roleOf(processName)
 
         // Layout migration first: it deletes legacy trees, and the log sink must
-        // not live under one of them (it used to sit in `files/virtual/logs`,
-        // which migrate wiped on every boot — the log died the moment it was
-        // written).
+        // not live under one of them.
         com.cortex.engine.core.storage.RootLayout.migrate(app)
         EngineLog.install(app)
-        Native.init(Build.VERSION.SDK_INT)
+        Native.init()
 
         // Every process needs the index: the UI lists apps, the engine resolves
         // them, and a slot process must not re-read it from disk mid-launch.
@@ -110,12 +106,11 @@ object Engine : IEngine {
     }
 
     private fun resolveProcessName(context: Context): String {
-        // API 28+: the platform reports the real process name the app was forked as.
+        // minSdk is 28, so Application.getProcessName() always wins; the fallback
+        // documents the lower bound rather than silently returning null.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             return Application.getProcessName()
         }
-        // minSdk is 28, so the branch above always wins; kept as documentation of
-        // the lower bound rather than a silent null.
         return context.packageName
     }
 

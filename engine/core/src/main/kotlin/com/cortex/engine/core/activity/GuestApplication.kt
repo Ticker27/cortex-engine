@@ -2,165 +2,103 @@ package com.cortex.engine.core.activity
 
 import android.app.Application
 import android.content.Context
+import android.os.Build
 import com.cortex.engine.core.ClientConfig
 import com.cortex.engine.core.Engine
 import com.cortex.engine.core.EngineLog
 import com.cortex.engine.core.apps.GuestClassLoaders
-import com.cortex.engine.core.apps.PackageRepository
 
 /**
- * Synthesizes the guest `Application` (B5b).
+ * Creates and attaches the guest Application object to the slot process.
  *
- * A slot process declares no `Application` of its own — the framework builds
- * the stub's class (the host's `HostApp`, shared by every process of the APK)
- * *before* the engine is attached. The instrumentation is patched after
- * Application creation, so `Instrumentation.newApplication` can never hand the
- * framework a guest instance. [attachToProcess] does the job at attach time,
- * which is the earliest point the engine controls:
+ * Call flow:
  *
- *  1. build the guest's Application from the engine index with the guest
- *     class loader;
- *  2. attach the process base context (the framework never will), then wrap
- *     it guest-owned — package, resources, data dirs, package manager;
- *  3. swap `ActivityThread.mInitialApplication` and `LoadedApk.mApplication`
- *     so the framework — and every guest activity's `getApplication()` —
- *     sees the guest object;
- *  4. run `onCreate` on the main thread (attach always dispatches there).
+ * ```
+ * ClientBootstrap.attach(config)
+ *   └─ GuestApplication.attachToProcess(config)
+ *       ├─ load guest Application class from the frozen APK
+ *       ├─ instantiate it (no-arg constructor)
+ *       ├─ call attachBaseContext(GuestContextWrapper)
+ *       ├─ swap Application into ActivityThread / LoadedApk
+ *       └─ call onCreate()
+ * ```
  *
- * Slot reuse needs no special case: the second attach in a live slot process
- * is ignored by [com.cortex.engine.core.ClientBootstrap], and the framework
- * short-circuits `LoadedApk.makeApplicationInner` once an Application exists.
+ * The guest Application is a real object loaded from the guest APK's dex. It
+ * is not a subclass of any host class — it is the guest's own Application class,
+ * loaded by the guest class loader. The host only provides the Context
+ * wrapper and the Instrumentation patch that make the guest believe it is
+ * running in its own process.
  */
 object GuestApplication {
 
     private const val TAG = "Cortex.GuestApp"
 
     @Volatile
-    private var guest: Application? = null
-
-    @Volatile
-    private var guestPackage: String? = null
-
-    @Volatile
-    private var started = false
-
-    /** True when [app] is the guest Application this process synthesized. */
-    fun isGuest(app: Application?): Boolean = app !== null && app === guest
-
-    /** The guest Application, once synthesized; null before the first launch. */
-    fun currentOrNull(): Application? = guest
-
-    fun packageName(): String? = guestPackage
+    var guestApplication: Application? = null
+        internal set
 
     /**
-     * Instantiates the guest Application class from the engine index.
+     * Attach the guest Application to the current process.
      *
-     * @return the guest Application, or null when the index has no entry or the
-     *   class cannot be built — the caller then keeps the framework default so
-     *   a broken manifest cannot brick the slot.
+     * [config] is the payload from the server; it tells us which APK to load
+     * and which package the guest believes it is.
      */
-    fun create(context: Context, packageName: String): Application? {
-        synchronized(this) {
-            val existing = guest
-            if (existing != null && guestPackage == packageName) {
-                EngineLog.i(TAG, "slot reuse: guest application already attached ($packageName)")
-                return existing
-            }
-
-            val app = PackageRepository.find(packageName)
-                ?: run {
-                    EngineLog.e(TAG, "no index entry for $packageName, keeping framework default")
-                    return null
-                }
-
-            val loader = try {
-                GuestClassLoaders.loaderFor(context, app)
-            } catch (t: Throwable) {
-                EngineLog.e(TAG, "guest loader failed for $packageName", t)
-                return null
-            }
-
-            val type = try {
-                Class.forName(app.applicationClass, true, loader)
-            } catch (t: Throwable) {
-                EngineLog.e(TAG, "guest application class ${app.applicationClass} not found", t)
-                return null
-            }
-
-            val instance = try {
-                type.getDeclaredConstructor().newInstance() as Application
-            } catch (t: Throwable) {
-                EngineLog.e(TAG, "cannot instantiate ${app.applicationClass}", t)
-                return null
-            }
-
-            guest = instance
-            guestPackage = packageName
-            EngineLog.i(
-                TAG,
-                "guest application created: ${app.applicationClass} -> ${instance.javaClass.name} " +
-                    "(package=${app.packageName}, slot=${Engine.clientConfig?.slotId})",
-            )
-            return instance
+    fun attachToProcess(config: ClientConfig) {
+        val existing = guestApplication
+        if (existing != null) {
+            EngineLog.w(TAG, "guest application already attached, ignoring")
+            return
         }
+
+        // 1. Load the guest Application class from the frozen APK.
+        val classLoader = GuestClassLoaders.loaderFor(config)
+        val appClassName = readApplicationClassName(classLoader, config)
+        val appClass = classLoader.loadClass(appClassName)
+
+        // 2. Instantiate the guest Application.
+        val app = appClass.getDeclaredConstructor().newInstance() as Application
+        guestApplication = app
+
+        // 3. Wrap the base context so the guest sees its own package.
+        val baseContext = Engine.context
+        val wrapper = GuestContextWrapper(baseContext, config)
+
+        // 4. attachBaseContext — this is where the guest sets up its own
+        //    state. We pass the wrapper so the guest sees its own package name.
+        app.attachBaseContext(wrapper)
+
+        // 5. Swap the Application into ActivityThread / LoadedApk so the system
+        //    services see the guest Application, not the host Application.
+        ActivityThreadPatcher.swapApplication(app, wrapper)
+
+        // 6. onCreate — the guest's own setup.
+        runCatching { app.onCreate() }.onFailure {
+            EngineLog.e(TAG, "guest onCreate failed", it)
+        }
+
+        EngineLog.i(TAG, "guest application attached: ${appClassName} for ${config.packageName}")
     }
 
     /**
-     * Builds the guest Application and makes it the process's application.
-     * Called from [com.cortex.engine.core.ClientBootstrap.attach] after the
-     * instrumentation is patched; runs on the main thread.
+     * Read the guest Application class name from the APK's AndroidManifest.xml.
      *
-     * @return false when the guest Application could not be installed — the
-     *   slot then runs with the framework's own Application (guest activities
-     *   still work, but `getApplication()` returns the stub's object).
+     * We use PackageManager to read the manifest of the frozen APK, which is
+     * registered in the engine index. This avoids parsing the binary AXML
+     * directly.
      */
-    fun attachToProcess(context: Context, config: ClientConfig): Boolean {
-        if (started) {
-            EngineLog.i(TAG, "guest application already started, keeping it")
-            return true
+    private fun readApplicationClassName(classLoader: ClassLoader, config: ClientConfig): String {
+        return runCatching {
+            val pm = Engine.context.packageManager
+            val info = pm.getApplicationInfo(config.packageName, 0)
+            info.className ?: "android.app.Application"
+        }.getOrElse {
+            EngineLog.w(TAG, "failed to read application class name, using default", it)
+            "android.app.Application"
         }
-
-        val app = create(context, config.packageName) ?: return false
-
-        // The framework built the stub's Application before the engine was
-        // attached, so this instance never got a base context. Attach the
-        // process base once — ContextWrapper rejects a second call.
-        // attachBaseContext is protected, so it goes through reflection, like
-        // the mBase swap in GuestContext.
-        runCatching {
-            val method = Application::class.java
-                .getDeclaredMethod("attachBaseContext", Context::class.java)
-                .apply { isAccessible = true }
-            method.invoke(app, context)
-        }.onFailure { EngineLog.e(TAG, "guest attachBaseContext failed", it) }
-
-        // Wrap the base context guest-owned before onCreate runs.
-        GuestContext.wrapApplication(
-            app,
-            apkPath = config.sourceDir,
-            packageName = config.packageName,
-            dataDir = config.guestDataDir,
-            guestApkPath = config.guestApkPath,
-        )
-
-        // Make the framework see the guest object.
-        if (!ActivityThreadPatcher.swapApplication(app, context.packageName)) {
-            EngineLog.e(TAG, "framework application swap failed, guest keeps stub application")
-            return false
-        }
-
-        runCatching { app.onCreate() }
-            .onFailure { EngineLog.e(TAG, "guest onCreate failed", it) }
-        started = true
-        EngineLog.i(TAG, "guest application attached and started: ${app.javaClass.name}")
-        return true
     }
 
+    /** Teardown: drop the guest Application reference. */
     internal fun reset() {
-        synchronized(this) {
-            guest = null
-            guestPackage = null
-            started = false
-        }
+        guestApplication = null
     }
 }

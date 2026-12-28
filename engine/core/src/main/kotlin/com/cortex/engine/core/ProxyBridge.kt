@@ -18,6 +18,10 @@ import com.cortex.engine.core.activity.GuestIntent
  * The stub classes themselves stay empty on purpose: everything they do is a
  * dispatch into this object, so a change in proxy semantics never requires
  * touching the generated slot classes.
+ *
+ * The stub components are the four per-slot entries (ProxyActivity,
+ * ProxyContentProvider, ProxyService, ProxyJobService) plus the shared
+ * receiver. Each one calls into this object and lets it decide what happens.
  */
 object ProxyBridge {
 
@@ -33,24 +37,22 @@ object ProxyBridge {
     // --- activities ---------------------------------------------------------
 
     /**
-     * Reached only when the instrumentation did **not** swap the instance in.
-     * With B2 installed, [com.cortex.engine.core.activity.EngineInstrumentation]
-     * returns the guest activity and this method never runs.
+     * Called by the stub ProxyActivity when the host instrumentation creates
+     * it. If the guest instrumentation hook is installed, the guest activity
+     * is created instead and this method never runs for the guest.
      */
     fun onActivityCreate(activity: Activity, intent: Intent?) {
         val guest = GuestIntent.guestClass(intent)
         Log.i(TAG, "activity create: ${activity.javaClass.simpleName} guest=$guest " +
             "hook=${ActivityThreadPatcher.isInstalled()}")
         if (guest != null) {
-            // Hook not installed in this process: no guest will ever run, so
-            // free the slot immediately instead of holding it until a stop.
+            // Hook not installed: no guest will run, free the slot.
             val slotId = intent?.getIntExtra(EXTRA_SLOT_ID, -1) ?: -1
             if (slotId >= 0) {
                 com.cortex.engine.core.client.SlotManagerClient.releaseAsync(
                     activity, slotId, Engine.clientConfig?.slotToken ?: 0L,
                 )
             }
-            // Keep the user informed instead of showing a blank stub window.
             activity.finish()
             return
         }
@@ -64,9 +66,9 @@ object ProxyBridge {
     }
 
     /**
-     * Called from [com.cortex.engine.core.activity.EngineInstrumentation] when
-     * the guest activity is created — the stub's own onCreate never runs when
-     * the hook is in place, so this is the only reliable tracking point.
+     * Called from [EngineInstrumentation] when the guest activity is created —
+     * the stub's own onCreate never runs when the hook is in place, so this
+     * is the only reliable tracking point.
      */
     fun onGuestActivityCreated(activity: Activity) {
         guestActivity = activity
@@ -74,10 +76,9 @@ object ProxyBridge {
     }
 
     /**
-     * B5b: when the guest activity is destroyed, the slot is released so the
-     * next launch can reuse it. The release goes to the engine's slot manager,
-     * which is the single authority — the slot process never frees its own
-     * slot directly.
+     * When the guest activity is destroyed, the slot is released so the next
+     * launch can reuse it. The release goes to the engine's slot manager,
+     * which is the single authority.
      */
     fun onGuestActivityDestroyed(activity: Activity) {
         if (guestActivity !== activity) return
@@ -94,8 +95,7 @@ object ProxyBridge {
 
     /**
      * Engine-initiated teardown (SlotManagerBinder stop): finish the guest
-     * activity on the main thread. Its destroy then releases the slot, which
-     * is already free — the allocator's release is idempotent.
+     * activity on the main thread.
      */
     fun finishGuestActivity() {
         val activity = guestActivity ?: return
@@ -130,7 +130,6 @@ object ProxyBridge {
                 "role" to Engine.role.name,
             )
             EngineContract.METHOD_SLOT_STOP -> {
-                // Engine stopped this slot: tear the guest activity down.
                 finishGuestActivity()
                 EngineBundles.bundleOf(EngineContract.KEY_RESULT_CODE to EngineContract.RESULT_OK)
             }
@@ -145,7 +144,7 @@ object ProxyBridge {
             Log.e(TAG, "attach without config")
             return errorBundle(EngineContract.RESULT_BAD_REQUEST)
         }
-        if (!raw.isValid()) {
+        if (raw.contractVersion != EngineContract.VERSION) {
             Log.e(TAG, "attach version mismatch: ${raw.contractVersion}")
             return errorBundle(EngineContract.RESULT_VERSION_MISMATCH)
         }
@@ -162,7 +161,7 @@ object ProxyBridge {
     private fun errorBundle(code: Int): Bundle =
         EngineBundles.bundleOf(EngineContract.KEY_RESULT_CODE to code)
 
-    // --- receivers ----------------------------------------------------------
+    // --- receivers ---------------------------------------------------------
 
     fun onBroadcastReceive(context: Context, intent: Intent, pending: BroadcastReceiver.PendingResult) {
         try {

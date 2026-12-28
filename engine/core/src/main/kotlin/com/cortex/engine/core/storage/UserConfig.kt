@@ -1,48 +1,58 @@
 package com.cortex.engine.core.storage
 
-import android.content.Context
-import android.util.Log
+import com.cortex.engine.api.EngineContract
+import com.cortex.engine.core.EngineLog
+import org.json.JSONObject
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 
 /**
- * User table (`system/user.conf`).
+ * Per-user configuration stored in `system/user/<uid>.json`.
  *
- * Line format is ours, not the reference's — the file name and location are
- * mirrored, the contents are documented here so both ends agree:
- *
- *     0|owner|0
- *     id|name|flags
+ * Each guest user is a virtual Android user with its own settings; the engine
+ * keeps these in the system tree so the config survives across slot cycles
+ * (the data tree is wiped on release, the system tree is not).
  */
-object UserConfig {
+data class UserConfig(
+    val uid: Int,
+    val label: String,
+    val flags: Int = 0,
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("uid", uid)
+        .put("label", label)
+        .put("flags", flags)
 
-    private const val TAG = "Cortex.UserConfig"
-    private const val DEFAULT = "0|owner|0"
+    companion object {
+        private const val TAG = "Cortex.UserConfig"
 
-    private val users = ConcurrentHashMap<Int, Entry>()
+        fun fromJson(obj: JSONObject): UserConfig = UserConfig(
+            uid = obj.optInt("uid"),
+            label = obj.optString("label", "User $uid"),
+            flags = obj.optInt("flags", 0),
+        )
 
-    data class Entry(val id: Int, val name: String, val flags: Int)
-
-    fun load(context: Context) {
-        val file = RootLayout.userConf(context)
-        if (!file.exists()) {
-            file.parentFile?.mkdirs()
-            file.writeText(DEFAULT + "\n")
+        fun load(uid: Int): UserConfig {
+            val file = File(RootLayout.systemUserDir(), "$uid.json")
+            if (!file.exists()) {
+                return UserConfig(uid, "User $uid")
+            }
+            return runCatching {
+                fromJson(JSONObject(file.readText()))
+            }.getOrElse {
+                EngineLog.w(TAG, "failed to load user $uid", it)
+                UserConfig(uid, "User $uid")
+            }
         }
 
-        users.clear()
-        file.readLines()
-            .mapNotNull { line -> line.takeIf { it.isNotBlank() && !it.startsWith("#") } }
-            .forEach { line ->
-                val parts = line.split('|')
-                if (parts.size < 3) return@forEach
-                val id = parts[0].toIntOrNull() ?: return@forEach
-                users[id] = Entry(id, parts[1], parts[2].toIntOrNull() ?: 0)
+        fun save(config: UserConfig): Boolean {
+            val file = File(RootLayout.systemUserDir(), "${config.uid}.json")
+            return runCatching {
+                file.writeText(config.toJson().toString(2))
+                true
+            }.getOrElse {
+                EngineLog.w(TAG, "failed to save user ${config.uid}", it)
+                false
             }
-        Log.i(TAG, "users: ${users.keys.sorted()}")
+        }
     }
-
-    fun of(id: Int): Entry? = users[id]
-
-    fun all(): List<Entry> = users.values.sortedBy { it.id }
 }
