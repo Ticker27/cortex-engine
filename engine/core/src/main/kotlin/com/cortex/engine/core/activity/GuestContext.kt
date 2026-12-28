@@ -1,12 +1,13 @@
 package com.cortex.engine.core.activity
 
 import android.app.Activity
+import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.content.res.AssetManager
 import android.content.res.Resources
-import android.view.ContextThemeWrapper
 import com.cortex.engine.core.Engine
 import com.cortex.engine.core.EngineLog
 import java.io.File
@@ -50,35 +51,92 @@ object GuestContext {
                 .loaderFor(null, apkPath, dataDir, "$dataDir/lib")
         }.onFailure { EngineLog.e(TAG, "guest loader failed", it) }.getOrNull()
 
-        val wrapper = GuestContextWrapper(
+        val wrapper = buildWrapper(
             base = activity.baseContext,
             guestPackage = packageName,
             guestResources = resources,
             guestLoader = loader ?: activity.classLoader,
             guestDataDir = dataDir,
+            guestApplication = null,
         )
 
         return attachBase(activity, wrapper, packageName)
     }
 
-    private fun attachBase(activity: Activity, wrapper: Context, packageName: String): Boolean {
+    /**
+     * Guest-Application variant of [wrap]: the framework already attached the
+     * process base context to the guest Application, so the same `mBase` field
+     * swap applies. The wrapper is told which Application it belongs to so
+     * `getApplicationContext()` resolves to the guest object.
+     */
+    fun wrapApplication(
+        application: Application,
+        apkPath: String,
+        packageName: String,
+        dataDir: String,
+    ): Boolean {
+        if (apkPath.isEmpty()) {
+            EngineLog.w(TAG, "no apk path, keeping host context for application")
+            return false
+        }
+
+        val resources = resourcesFor(apkPath) ?: run {
+            EngineLog.e(TAG, "no resources for $apkPath, keeping host context for application")
+            return false
+        }
+
+        val loader = runCatching {
+            com.cortex.engine.core.apps.GuestClassLoaders
+                .loaderFor(null, apkPath, dataDir, "$dataDir/lib")
+        }.onFailure { EngineLog.e(TAG, "guest loader failed", it) }.getOrNull()
+
+        val wrapper = buildWrapper(
+            base = application.baseContext,
+            guestPackage = packageName,
+            guestResources = resources,
+            guestLoader = loader ?: application.classLoader,
+            guestDataDir = dataDir,
+            guestApplication = application,
+        )
+
+        return attachBase(application, wrapper, packageName)
+    }
+
+    private fun buildWrapper(
+        base: Context,
+        guestPackage: String,
+        guestResources: Resources,
+        guestLoader: ClassLoader,
+        guestDataDir: String,
+        guestApplication: Application?,
+    ): GuestContextWrapper = GuestContextWrapper(
+        base = base,
+        guestPackage = guestPackage,
+        guestResources = guestResources,
+        guestLoader = guestLoader,
+        guestDataDir = guestDataDir,
+        guestApplication = guestApplication,
+    )
+
+    private fun attachBase(context: Context, wrapper: Context, packageName: String): Boolean {
         // ActivityThread already called attachBaseContext during attach(); calling
         // it again throws IllegalStateException("Base context already set") on
         // modern releases. The field it writes is the supported replacement.
+        // Works for activities and applications alike: both carry `mBase`.
         val swapped = runCatching {
-            val base = fieldInHierarchy(activity.javaClass, "mBase") ?: error("no mBase field")
+            val base = fieldInHierarchy(context.javaClass, "mBase") ?: error("no mBase field")
             base.isAccessible = true
-            base.set(activity, wrapper)
+            base.set(context, wrapper)
 
             // ContextThemeWrapper caches the Theme built from the old base; drop
             // it so getTheme() rebuilds against the guest's resources.
-            fieldInHierarchy(activity.javaClass, "mTheme")?.apply {
+            fieldInHierarchy(context.javaClass, "mTheme")?.apply {
                 isAccessible = true
-                set(activity, null)
+                set(context, null)
             }
-            fieldInHierarchy(activity.javaClass, "mThemeResource")?.apply {
+            fieldInHierarchy(context.javaClass, "mThemeResource")?.apply {
                 isAccessible = true
-                setInt(activity, 0)
+                setInt(context, 0)
             }
             true
         }.onFailure { EngineLog.e(TAG, "mBase swap failed", it) }.getOrDefault(false)
@@ -90,10 +148,10 @@ object GuestContext {
 
         // Older releases still allow the documented call; try it last.
         return runCatching {
-            val method = ContextThemeWrapper::class.java
+            val method = ContextWrapper::class.java
                 .getDeclaredMethod("attachBaseContext", Context::class.java)
                 .apply { isAccessible = true }
-            method.invoke(activity, wrapper)
+            method.invoke(context, wrapper)
             EngineLog.i(TAG, "attached via attachBaseContext: $packageName")
             true
         }.onFailure { EngineLog.e(TAG, "attachBaseContext fallback failed", it) }.getOrDefault(false)
@@ -152,8 +210,9 @@ object GuestContext {
 }
 
 /**
- * The `Context` a guest activity sees. Only the calls a guest actually uses are
- * overridden; everything else stays the framework's implementation.
+ * The `Context` a guest activity or Application sees. Only the calls a guest
+ * actually uses are overridden; everything else stays the framework's
+ * implementation.
  */
 private class GuestContextWrapper(
     base: Context,
@@ -161,6 +220,7 @@ private class GuestContextWrapper(
     private val guestResources: Resources,
     private val guestLoader: ClassLoader,
     private val guestDataDir: String,
+    private val guestApplication: Application? = null,
 ) : ContextWrapper(base) {
 
     private val guestAppInfo: ApplicationInfo by lazy {
@@ -172,6 +232,33 @@ private class GuestContextWrapper(
     }
 
     override fun getPackageName(): String = guestPackage
+
+    /**
+     * The guest Application itself: `ContextWrapper` would otherwise walk to
+     * the process context and hand back the stub's Application.
+     */
+    override fun getApplicationContext(): Context =
+        guestApplication
+            ?: GuestApplication.currentOrNull()
+            ?: super.getApplicationContext()
+
+    /**
+     * The real PackageManager with its binder field swapped for the guest
+     * index — see [GuestPackageManager].
+     */
+    override fun getPackageManager(): PackageManager =
+        GuestPackageManager.forPackage(baseContext, guestPackage)
+
+    /**
+     * Sandbox permission model: permissions are virtual, so a guest always
+     * sees them granted. The real path (PackageManager → PermissionManager)
+     * would answer from the host's install state and deny guest-only names.
+     */
+    override fun checkPermission(permission: String, pid: Int, uid: Int): Int =
+        PackageManager.PERMISSION_GRANTED
+
+    override fun checkSelfPermission(permission: String): Int =
+        PackageManager.PERMISSION_GRANTED
 
     override fun getOpPackageName(): String = guestPackage
 

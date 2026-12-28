@@ -1,5 +1,9 @@
 #include "vcore_abi.h"
+
+#include <unistd.h>
+
 #include "io_policy.h"
+#include "syscall_hooks.h"
 
 // Exported C ABI functions for Dart FFI and other native consumers.
 
@@ -31,41 +35,11 @@ void vcore_clear_io_rules() {
 }
 
 bool vcore_install_syscall_hooks() {
-    // Reuse the same hook installation logic that the JNI bridge uses.
-    // We'll simply call the inline_hook install functions for the desired syscalls.
-    // This is a best‑effort installation; the function returns true if at least one hook succeeded.
-    bool ok = false;
-    // openat
-    void* target_openat = dlsym(nullptr, "openat");
-    if (target_openat) {
-        void* original;
-        ok |= cortex::hook::installInline(target_openat, reinterpret_cast<void*>(&cortex::hook::hook_openat), &original);
-    }
-    // open
-    void* target_open = dlsym(nullptr, "open");
-    if (target_open) {
-        void* original;
-        ok |= cortex::hook::installInline(target_open, reinterpret_cast<void*>(&cortex::hook::hook_open), &original);
-    }
-    // faccessat
-    void* target_faccessat = dlsym(nullptr, "faccessat");
-    if (target_faccessat) {
-        void* original;
-        ok |= cortex::hook::installInline(target_faccessat, reinterpret_cast<void*>(&cortex::hook::hook_faccessat), &original);
-    }
-    // mkdirat
-    void* target_mkdirat = dlsym(nullptr, "mkdirat");
-    if (target_mkdirat) {
-        void* original;
-        ok |= cortex::hook::installInline(target_mkdirat, reinterpret_cast<void*>(&cortex::hook::hook_mkdirat), &original);
-    }
-    // statx
-    void* target_statx = dlsym(nullptr, "statx");
-    if (target_statx) {
-        void* original;
-        ok |= cortex::hook::installInline(target_statx, reinterpret_cast<void*>(&cortex::hook::hook_statx), &original);
-    }
-    return ok;
+    // The hook implementations live in syscall_hooks.cpp, shared with the JNI
+    // bridge. The previous copy of this function referenced hook_* symbols that
+    // only existed inside jni_bridge.cpp's anonymous namespace and called
+    // installInline with the wrong arity — a native build break.
+    return cortex::syscall::installAll();
 }
 
 } // extern "C"

@@ -133,7 +133,7 @@ class SlotManagerBinder : android.os.Binder() {
         SlotState(slot.id, slot.packageName, slot.generation)
 
     private fun resultCode(result: AcquireOutcome): Int = when (result) {
-        AcquireOutcome.Acquired -> EngineContract.RESULT_OK
+        is AcquireOutcome.Acquired -> EngineContract.RESULT_OK
         AcquireOutcome.Busy -> EngineContract.RESULT_SLOT_BUSY
         AcquireOutcome.Invalid -> EngineContract.RESULT_SLOT_INVALID
     }
@@ -228,11 +228,12 @@ object SlotManagerClient {
     }
 
     fun unbind(context: Context) {
-        synchronized(lock) {
-            val conn = connection
+        val conn = synchronized(lock) {
+            val current = connection
             connection = null
             binder = null
             binding = false
+            current
         }
         if (conn != null) {
             runCatching { context.unbindService(conn) }
