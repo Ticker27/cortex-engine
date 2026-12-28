@@ -1,0 +1,82 @@
+{
+  "apk_size": 31456198,
+  "apk_signing_block": {
+    "magic_offset": 31388285,
+    "block_start": 31376013,
+    "block_end": 31388301,
+    "size_field": 12280,
+    "pairs": [
+      {
+        "id": "0x7109871a",
+        "value_len": 1539
+      },
+      {
+        "id": "0x504b4453",
+        "value_len": 6876
+      },
+      {
+        "id": "0x42726577",
+        "value_len": 3805
+      }
+    ]
+  },
+  "v2": {
+    "signers_count": 1,
+    "signed_data_len": 957,
+    "signed_data_sha256": "da91762f1e6298cda9626b1825f563a191e477962282ed37242e83ab86c4dd22",
+    "signed_data_trailing_hex": "00000000",
+    "digest_alg": "0x103",
+    "stored_content_digest": "f4bdfd8f83577e8149245ad9ebb64ec642e40e6933b768244631b7bcb4380340",
+    "computed_content_digest": "f4bdfd8f83577e8149245ad9ebb64ec642e40e6933b768244631b7bcb4380340",
+    "chunk_count": 32,
+    "chunks_match": true,
+    "signature_alg": "0x103",
+    "signature_len": 256,
+    "rsa_pkcs1_sha256_valid": true,
+    "cert_sha256": "b0d624f5a3380bb3037ea38046b332a0755c2ae83793dd76d0d2d6a1d515a6d0",
+    "cert_sha1": "9cdf5890008e5b0d84ac96e18b785fb484ab4199",
+    "cert_len": 893,
+    "signer_public_key_sha256": "696f5271d75407d7c0df093cbb320a7a61ad0b42c70f039fcfd45bbbfb8d84b1",
+    "public_key_matches_cert": true,
+    "rsa_bits": 2048,
+    "rsa_e": 65537,
+    "additional_attrs_count": 0,
+    "v2_outer_trailing": 0,
+    "signer_block_trailing": 0
+  },
+  "v1": {
+    "zip_entry_count": 997,
+    "manifest_index_0based": 996,
+    "cert_sf_index_0based": 994,
+    "cert_rsa_index_0based": 995,
+    "cert_sf_created_by": "Android Gradle 8.2.0",
+    "cert_sf_sha256_digest_manifest": "PIbsBSZSGqKxyMk7m7TBkCvxByHfqYs35jcHM7MlnDU=",
+    "manifest_sha256_base64": "PIbsBSZSGqKxyMk7m7TBkCvxByHfqYs35jcHM7MlnDU=",
+    "manifest_digest_matches": true,
+    "x_android_apk_signed": "2",
+    "manifest_name_entries": 994,
+    "cert_sf_name_entries": 994,
+    "manifest_entries_prefix": [
+      "Manifest-Version",
+      "Built-By",
+      "Created-By"
+    ],
+    "jarsigner_exit_code": 0,
+    "jarsigner_result": "jar verified.",
+    "jarsigner_warnings": [
+      "certificate chain invalid (PKIX path building failed)",
+      "signer certificate is self-signed",
+      "signatures do not include a timestamp (certificate expires 2052-08-30)",
+      "POSIX file permission/symlink attributes present and ignored/not protected by v1 signature",
+      "JarFile vs JarInputStream inconsistency: MANIFEST.MF is entry index 996/997 (not first), JarInputStream does not see manifest/signatures; jar verified in JarFile mode"
+    ],
+    "cert_rsa_pkcs7_file_len": 1374,
+    "cert_rsa_pkcs7_file_sha256": "1822664da4f95280b269276b9dc6b874018b693a4716454318372afa0a640108",
+    "cert_rsa_embedded_cert_sha256": "b0d624f5a3380bb3037ea38046b332a0755c2ae83793dd76d0d2d6a1d515a6d0",
+    "cert_rsa_embedded_cert_matches_v2": true,
+    "notes": [
+      "CERT.RSA is a PKCS#7 (1,374 B) envelope; its embedded signer certificate is the same DER certificate as apk_v2_cert.der (893 B), file hashes differ.",
+      "JAR signature algorithm reported by jarsigner: SHA256withRSA with SHA-256 digest; certificate itself is signed SHA384withRSA."
+    ]
+  }
+}

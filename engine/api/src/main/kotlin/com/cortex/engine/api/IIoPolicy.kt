@@ -3,8 +3,11 @@ package com.cortex.engine.api
 /**
  * Path translation rules installed in the native layer.
  *
- * Rules are matched longest-prefix-first and may be scoped to a single uid so
- * that two slots never see each other's rewrites.
+ * The Kotlin implementation ([com.cortex.engine.core.IoPolicyImpl]) owns an
+ * [IoRuleTable] and mirrors every mutation into `libengine.so` through JNI, so
+ * the syscall hooks enforce exactly what [translate] reports. Rules are matched
+ * longest-prefix-first and may be scoped to a single uid so that two slots never
+ * see each other's rewrites.
  */
 interface IIoPolicy {
 

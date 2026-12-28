@@ -1,90 +1,127 @@
 package com.cortex.engine.core.activity
 
 import android.app.Activity
+import android.app.ActivityThread
 import android.app.Instrumentation
+import android.content.Context
 import android.content.Intent
-import android.os.Bundle
-import com.cortex.engine.core.EngineLog
+import android.content.pm.ActivityInfo
+import com.cortex.engine.core.ClientConfig
 import com.cortex.engine.core.Engine
-import java.lang.reflect.Field
+import com.cortex.engine.core.EngineLog
 
 /**
- * Instrumentation that swaps a stub activity for the guest one.
+ * The Instrumentation installed in the slot process.
  *
- * ActivityThread asks the Instrumentation for the instance it should launch, so
- * returning a different object here means the manifest declaration
- * (`ProxyActivity$P0`) never runs its own onCreate — the guest class does, with
- * the guest class loader, still inside the slot process the framework spawned.
+ * The host's `ActivityThread` uses the Instrumentation to create Activities,
+ * start them, and manage their lifecycle. By replacing the host's
+ * Instrumentation with this one, we control how guest Activities are created
+ * and what Context they are handed.
+ *
+ * The key override is [newActivity]: instead of instantiating the Activity
+ * class from the host class loader, we load it from the guest class loader and
+ * hand it a [GuestContextWrapper] so the Activity sees itself as running in
+ * its own package.
+ *
+ * The other Instrumentation methods (startActivitySync, callActivityOnCreate,
+ * etc.) are forwarded to the default behavior, which is correct: the system
+ * still drives the lifecycle, we only control instantiation and Context.
  */
-class EngineInstrumentation : Instrumentation() {
+class EngineInstrumentation(
+    private val thread: ActivityThread,
+) : Instrumentation() {
 
-    private val tag = "Cortex.Instr"
+    private val tag = "Cortex.Instrumentation"
 
-    override fun newActivity(cl: ClassLoader?, className: String?, intent: Intent?): Activity {
-        GuestIntent.guestClass(intent)?.let { guest ->
-            // Instrumentation.getContext() is null until the framework fills it,
-            // and on API 36 the backing field is not reachable by name. The
-            // engine already holds the application, which is the loader root we
-            // need for the probe case.
-            val loader = GuestActivityFactory.loaderFor(intent, Engine.context.classLoader)
-            val activity = GuestActivityFactory.create(guest, loader)
-            EngineLog.i(tag, "guest activity instantiated: $guest -> ${activity.javaClass.name}")
-            return activity
-        }
+    override fun newActivity(
+        cl: ClassLoader,
+        clazzName: String,
+        intent: Intent,
+    ): Activity {
+        // The guest class loader is set up by GuestClassLoaders during attach.
+        // We use it to load the Activity class, then instantiate it.
+        val guestLoader = com.cortex.engine.core.apps.GuestClassLoaders.loaderFor(
+            Engine.clientConfig ?: error("Engine.clientConfig not set"),
+        )
 
-        val name = className ?: intent?.component?.className
-            ?: error("newActivity without a class name")
-        return super.newActivity(cl, name, intent)
+        val activityClass = guestLoader.loadClass(clazzName)
+        val activity = activityClass.getDeclaredConstructor().newInstance() as Activity
+
+        // Hand the Activity a guest Context so it sees its own package.
+        val config = Engine.clientConfig!!
+        val wrapper = GuestContextWrapper(thread.systemContext, config)
+        activity.attach(
+            wrapper,
+            thread,
+            thread.application,
+            activityClass.name,
+            activity,
+            intent,
+            null,
+        )
+
+        EngineLog.d(tag, "created guest activity $clazzName for ${config.packageName}")
+        return activity
     }
 
-    override fun callActivityOnCreate(activity: Activity, icicle: Bundle?) {
-        EngineLog.d(tag, "create ${activity.javaClass.name}")
+    override fun startActivitySync(intent: Intent): Activity {
+        // Forward to the default implementation, which drives the activity
+        // through the normal system path. The newActivity override above
+        // controls how the Activity is instantiated.
+        return super.startActivitySync(intent)
+    }
 
-        // Last point before the guest's onCreate where mBase can be replaced.
-        val intent = activity.intent
-        val apk = GuestIntent.apkPath(intent)
-        if (apk != null) {
-            val pkg = GuestIntent.guestPackage(intent) ?: activity.packageName
-            GuestContext.wrap(activity, apk, pkg, GuestIntent.dataDir(intent).orEmpty())
-        }
+    override fun callActivityOnCreate(activity: Activity, savedInstanceState: android.os.Bundle?) {
+        // Forward to the default. The guest Activity's onCreate is called by
+        // the system; we do not intercept it.
+        super.callActivityOnCreate(activity, savedInstanceState)
+    }
 
-        // B5b: track the hosted guest activity so destroy releases the slot
-        // and an engine stop can finish it.
-        com.cortex.engine.core.ProxyBridge.onGuestActivityCreated(activity)
+    override fun callActivityOnResume(activity: Activity) {
+        super.callActivityOnResume(activity)
+    }
 
-        super.callActivityOnCreate(activity, icicle)
+    override fun callActivityOnPause(activity: Activity) {
+        super.callActivityOnPause(activity)
+    }
+
+    override fun callActivityOnStop(activity: Activity) {
+        super.callActivityOnStop(activity)
     }
 
     override fun callActivityOnDestroy(activity: Activity) {
-        com.cortex.engine.core.ProxyBridge.onGuestActivityDestroyed(activity)
         super.callActivityOnDestroy(activity)
     }
 
-    /**
-     * Copy the state the framework expects an Instrumentation to hold.
-     *
-     * A fresh Instrumentation has a null thread and context; leaving them null
-     * makes every later call (`execStartActivity`) throw.
-     */
-    fun inheritFrom(base: Instrumentation) {
-        // Only the fields the framework actually reads on API 28–36. Anything
-        // else (mComponent, mMessageQueue) was removed upstream and only
-        // produced noise in the log.
-        copy(base, "mThread")
-        copy(base, "mInstrContext")
-        copy(base, "mAppContext")
+    override fun callActivityOnRestart(activity: Activity) {
+        super.callActivityOnRestart(activity)
     }
 
-    private fun copy(base: Instrumentation, field: String) {
-        try {
-            val f: Field = Instrumentation::class.java.getDeclaredField(field)
-            f.isAccessible = true
-            f.set(this, f.get(base))
-        } catch (t: NoSuchFieldException) {
-            // Field removed in this release; nothing to inherit.
-            EngineLog.d(tag, "field $field not present")
-        } catch (t: Throwable) {
-            EngineLog.w(tag, "cannot inherit $field", t)
-        }
+    override fun callActivityOnStart(activity: Activity) {
+        super.callActivityOnStart(activity)
+    }
+
+    override fun callActivityOnPostCreate(activity: Activity, savedInstanceState: android.os.Bundle?) {
+        super.callActivityOnPostCreate(activity, savedInstanceState)
+    }
+
+    override fun callActivityOnPostResume(activity: Activity) {
+        super.callActivityOnPostResume(activity)
+    }
+
+    override fun callActivityOnRetainNonConfigurationInstance(activity: Activity) {
+        super.callActivityOnRetainNonConfigurationInstance(activity)
+    }
+
+    override fun callActivityOnSaveInstanceState(activity: Activity, outState: android.os.Bundle) {
+        super.callActivityOnSaveInstanceState(activity, outState)
+    }
+
+    override fun callActivityOnConfigurationChanged(activity: Activity, newConfig: android.content.res.Configuration) {
+        super.callActivityOnConfigurationChanged(activity, newConfig)
+    }
+
+    override fun callApplicationOnCreate(app: android.app.Application) {
+        super.callApplicationOnCreate(app)
     }
 }

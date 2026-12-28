@@ -33,10 +33,66 @@ jobs:
           python-version: "3.12"
       - run: python3 tools/audit.py
 
+  test:
+    if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
+    name: engine api unit tests
+    needs: audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      # engine/api is a plain-JVM module. -PengineOnly=true tells the root
+      # settings to skip the Android modules, so Gradle never configures AGP
+      # and no Android SDK is needed for the unit tests.
+      - name: Run engine api tests
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle -PengineOnly=true :engine:api:test --stacktrace 2>&1 | tee /tmp/engine-api-test.log
+
+      - name: Publish test log
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -e
+          curl -sf -X DELETE \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/git/refs/heads/ci-build-log" || true
+          curl -sf -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/git/refs" \
+            -d "{\"ref\":\"refs/heads/ci-build-log\",\"sha\":\"${{ github.sha }}\"}"
+          curl -sf -X PUT \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/contents/ci-engine-test.log" \
+            -d "{\"message\":\"ci: engine api test log\",\"content\":\"$(head -c 500000 /tmp/engine-api-test.log | base64 -w0)\",\"branch\":\"ci-build-log\"}"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: engine-api-test-report
+          path: engine/api/build/reports/tests/**
+          if-no-files-found: warn
+          retention-days: 14
+
   engine:
     if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
     name: engine modules (kotlin + native)
-    needs: audit
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -58,7 +114,32 @@ jobs:
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "ndk;${NDK_VERSION}"
 
       - name: Assemble engine
-        run: gradle :engine:api:build :engine:core:assembleDebug :engine:stub:assembleDebug --stacktrace
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle :engine:api:build :engine:core:assembleDebug :engine:stub:assembleDebug --stacktrace 2>&1 | tee /tmp/engine-build.log
+
+      - name: Publish engine build log
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -e
+          curl -sf -X DELETE \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/git/refs/heads/ci-build-log" || true
+          curl -sf -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/git/refs" \
+            -d "{\"ref\":\"refs/heads/ci-build-log\",\"sha\":\"${{ github.sha }}\"}"
+          curl -sf -X PUT \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/contents/ci-engine-build.log" \
+            -d "{\"message\":\"ci: engine build log\",\"content\":\"$(head -c 500000 /tmp/engine-build.log | base64 -w0)\",\"branch\":\"ci-build-log\"}"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -105,32 +186,49 @@ jobs:
         working-directory: host
         run: flutter pub get
 
+      - name: Analyze Dart
+        working-directory: host
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter analyze --no-fatal-infos 2>&1 | tee /tmp/flutter-host-build.log
+
       - name: Generate gradle wrapper
         working-directory: host/android
         run: gradle wrapper --gradle-version "${GRADLE_VERSION}"
 
       - name: Build guest sample
         working-directory: host/android
-        run: ./gradlew :samples:guest:assembleDebug --no-daemon 2>&1 | tee /tmp/flutter-host-build.log
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew :samples:guest:assembleDebug --no-daemon 2>&1 | tee /tmp/flutter-host-build.log
 
       - name: Build release APK (AOT libapp.so)
         working-directory: host/android
-        run: ./gradlew :app:assembleRelease --stacktrace --no-daemon -x lintVitalRelease -Ptarget-platform=android-arm64 2>&1 | tee -a /tmp/flutter-host-build.log
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleRelease --stacktrace --no-daemon -x lintVitalRelease -Ptarget-platform=android-arm64 2>&1 | tee -a /tmp/flutter-host-build.log
 
       - name: Verify apk
+        shell: bash
         run: |
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)
+          set -euo pipefail
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           APK=host/android/app/build/outputs/apk/release/app-release.apk
+          BADGING=/tmp/cortex-host-badging.txt
           ls -la "$APK"
           "$BT/apksigner" verify --verbose "$APK" 2>&1 | tee -a /tmp/flutter-host-build.log
-          "$BT/aapt2" dump badging "$APK" | tee -a /tmp/flutter-host-build.log | head -8
-          "$BT/aapt2" dump badging "$APK" | grep -q "minSdkVersion:'28'" \
+          "$BT/aapt2" dump badging "$APK" > "$BADGING"
+          head -8 "$BADGING" | tee -a /tmp/flutter-host-build.log
+          grep -q "minSdkVersion:'28'" "$BADGING" \
             || { echo "::error::minSdkVersion missing or wrong"; exit 1; }
-          "$BT/aapt2" dump badging "$APK" | grep -q "targetSdkVersion:'35'" \
+          grep -q "targetSdkVersion:'35'" "$BADGING" \
             || { echo "::error::targetSdkVersion missing or wrong"; exit 1; }
-          "$BT/aapt2" dump badging "$APK" | grep "native-code:" | grep -q "arm64-v8a" \
+          grep -q "native-code:.*arm64-v8a" "$BADGING" \
             || { echo "::error::arm64-v8a missing from the apk"; exit 1; }
-          if "$BT/aapt2" dump badging "$APK" | grep "native-code:" | grep -q "x86_64"; then
+          if grep -q "native-code:.*x86_64" "$BADGING"; then
             echo "::warning::x86_64 present; release target is arm64 only"
           fi
 
@@ -163,9 +261,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: cortex-host-apk
-          path: |
-            host/android/app/build/outputs/apk/release/*.apk
-            samples/guest/build/outputs/apk/debug/*.apk
+          path: host/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cortex-guest-sample
+          path: samples/guest/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
 

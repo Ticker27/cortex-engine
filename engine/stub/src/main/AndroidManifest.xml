@@ -32,7 +32,14 @@
             android:name="com.cortex.engine.stub.DaemonService"
             android:process=":engine"
             android:exported="false"
-            android:foregroundServiceType="dataSync|specialUse" />
+            android:foregroundServiceType="dataSync|specialUse" >
+            <!-- Play policy: a specialUse foreground service must explain what
+                 it does. The keep-alive exists so the sandbox engine survives
+                 OEM process killers. -->
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="keeps the sandbox engine process alive for guest apps" />
+        </service>
 
         <service
             android:name="com.cortex.engine.stub.DaemonService$DaemonInnerService"

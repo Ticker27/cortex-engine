@@ -1,60 +1,74 @@
 package com.cortex.engine.core.apps
 
-import android.content.Context
-import android.util.Log
+import com.cortex.engine.core.ClientConfig
+import com.cortex.engine.core.EngineLog
+import com.cortex.engine.core.storage.RootLayout
 import dalvik.system.DexClassLoader
-import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Guest class loaders, one per installed app.
+ * Creates the guest class loader for a given slot.
  *
- * Two platform rules shape this class:
+ * The guest class loader is a `DexClassLoader` whose parent is the boot class
+ * loader (not the host app's class loader). This is essential: if the guest
+ * class loader's parent were the host class loader, the guest would see the
+ * host app's classes and could accidentally (or deliberately) access host
+ * internals. The guest should only see its own dex + the Android framework.
  *
- *  - ART refuses a dex file that is writable (API 34+: "Writable dex file … is
- *    not allowed"), so the APK is frozen before the loader is created.
- *  - The parent is the boot loader, not the host's: a guest must not see host
- *    classes it never shipped, or a version conflict turns into a silent
- *    `ClassNotFoundException` two screens later.
+ * The class loader reads classes from the frozen APK at
+ * `data/app/<pkg>/base.apk` and native libraries from
+ * `data/app/<pkg>/lib/`.
  */
 object GuestClassLoaders {
 
-    private const val TAG = "Cortex.ClassLoader"
+    private const val TAG = "Cortex.ClassLoaders"
 
-    private val loaders = ConcurrentHashMap<String, DexClassLoader>()
+    @Volatile
+    private var currentLoader: DexClassLoader? = null
 
-    fun loaderFor(context: Context?, app: InstalledApp): DexClassLoader =
-        loaderFor(context, app.apkPath, app.dataDir, app.libDir)
+    @Volatile
+    private var currentPackage: String? = null
 
-    fun loaderFor(
-        @Suppress("UNUSED_PARAMETER") context: Context?,
-        apkPath: String,
-        dataDir: String,
-        libDir: String,
-    ): DexClassLoader {
-        val key = "$apkPath|$dataDir"
-        return loaders.getOrPut(key) { create(apkPath, dataDir, libDir) }
-    }
+    /**
+     * Get or create the guest class loader for [config].
+     *
+     * If a loader for the same package already exists, it is returned
+     * (the loader is cached per-package so multiple Activities in the same
+     * slot share one loader).
+     */
+    fun loaderFor(config: ClientConfig): DexClassLoader {
+        synchronized(this) {
+            if (currentPackage == config.packageName && currentLoader != null) {
+                return currentLoader!!
+            }
 
-    private fun create(apkPath: String, dataDir: String, libDir: String): DexClassLoader {
-        val apk = File(apkPath)
-        check(apk.isFile && apk.canRead()) { "guest apk is missing or unreadable: $apkPath" }
-        if (apk.canWrite()) {
-            Log.i(TAG, "freezing $apkPath before loading")
-            apk.setReadOnly()
+            val apkPath = RootLayout.guestApk(config.packageName).absolutePath
+            val libDir = RootLayout.guestLibDir(config.packageName).absolutePath
+
+            // The parent is the boot class loader. We get it via
+            // ClassLoader.getSystemClassLoader() which on Android returns the
+            // boot class loader for the application process.
+            val parent = ClassLoader.getSystemClassLoader()
+
+            val loader = DexClassLoader(
+                apkPath,
+                RootLayout.dataDir().absolutePath,
+                libDir,
+                parent,
+            )
+
+            currentLoader = loader
+            currentPackage = config.packageName
+
+            EngineLog.i(TAG, "created DexClassLoader for ${config.packageName}")
+            return loader
         }
-
-        val odex = File(dataDir, "code_cache").apply { mkdirs() }
-        val lib = File(libDir).apply { mkdirs() }
-        val parent = ClassLoader.getSystemClassLoader().parent ?: ClassLoader.getSystemClassLoader()
-
-        Log.i(TAG, "loader: apk=$apkPath odex=$odex")
-        return DexClassLoader(apkPath, odex.absolutePath, lib.absolutePath, parent)
     }
 
-    fun evict(packageName: String) {
-        loaders.keys.removeAll { it.contains(packageName) }
+    /** Teardown: drop the cached loader. */
+    internal fun reset() {
+        synchronized(this) {
+            currentLoader = null
+            currentPackage = null
+        }
     }
-
-    internal fun reset() = loaders.clear()
 }

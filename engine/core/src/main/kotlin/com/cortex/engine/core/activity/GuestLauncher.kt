@@ -1,250 +1,158 @@
 package com.cortex.engine.core.activity
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Bundle
-import com.cortex.engine.core.EngineLog
 import com.cortex.engine.api.EngineContract
 import com.cortex.engine.core.ClientConfig
 import com.cortex.engine.core.Engine
-import com.cortex.engine.core.EngineBundles
-import com.cortex.engine.core.apps.GuestClassLoaders
-import com.cortex.engine.core.apps.InstalledApp
+import com.cortex.engine.core.EngineLog
+import com.cortex.engine.core.apps.AppInstaller
+import com.cortex.engine.core.client.SlotManagerClient
 
 /**
- * Stand-in for a guest activity during B2.
+ * Launches a guest app into a slot.
  *
- * It is deliberately **not** declared in the manifest: the only way it can run
- * is through [EngineInstrumentation.newActivity], which proves that the hook —
- * not the framework — decided what got launched.
- */
-class ProbeGuestActivity : Activity() {
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-
-        val config = Engine.clientConfig
-        val lines = listOf(
-            "guest probe running",
-            "",
-            "package: ${config?.packageName ?: "(unattached)"}",
-            "slot: ${config?.slotId ?: -1}",
-            "uid: ${config?.userId ?: -1}",
-            "process: ${Engine.processName}",
-            "pid: ${android.os.Process.myPid()}",
-            "instrumentation: ${ActivityThreadPatcher.isInstalled()}",
-            "io rules: ${Engine.io.size()}",
-            "target: ${intent?.getStringExtra(GuestIntent.EXTRA_GUEST_CLASS) ?: "-"}",
-        )
-
-        val padding = (24 * resources.displayMetrics.density).toInt()
-        val root = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(padding, padding, padding, padding)
-        }
-        lines.forEachIndexed { index, line ->
-            root.addView(android.widget.TextView(this).apply {
-                text = line
-                textSize = if (index == 0) 20f else 14f
-                if (index == 0) setTypeface(null, android.graphics.Typeface.BOLD)
-                val gap = (6 * resources.displayMetrics.density).toInt()
-                setPadding(0, gap, 0, gap)
-            })
-        }
-        setContentView(root)
-    }
-
-    companion object {
-        const val NAME = "com.cortex.engine.core.activity.ProbeGuestActivity"
-    }
-}
-
-/** Convenience: the probe needs no installed app. */
-object GuestIntent {
-
-    const val EXTRA_GUEST_CLASS = EngineContract.EXTRA_GUEST_CLASS
-    const val EXTRA_GUEST_PACKAGE = EngineContract.EXTRA_GUEST_PACKAGE
-    const val EXTRA_GUEST_APK = EngineContract.EXTRA_GUEST_APK
-    const val EXTRA_GUEST_DATA = EngineContract.EXTRA_GUEST_DATA
-    const val EXTRA_GUEST_LIB = EngineContract.EXTRA_GUEST_LIB
-
-    fun guestClass(intent: Intent?): String? = intent?.getStringExtra(EXTRA_GUEST_CLASS)
-
-    fun apkPath(intent: Intent?): String? = intent?.getStringExtra(EXTRA_GUEST_APK)
-
-    fun guestPackage(intent: Intent?): String? = intent?.getStringExtra(EXTRA_GUEST_PACKAGE)
-
-    fun dataDir(intent: Intent?): String? = intent?.getStringExtra(EXTRA_GUEST_DATA)
-
-    fun libDir(intent: Intent?): String? = intent?.getStringExtra(EXTRA_GUEST_LIB)
-
-    fun with(base: Intent, guestClass: String, guestPackage: String): Intent = base.apply {
-        putExtra(EXTRA_GUEST_CLASS, guestClass)
-        putExtra(EXTRA_GUEST_PACKAGE, guestPackage)
-    }
-}
-
-/** Instantiates activity classes from the right class loader. */
-object GuestActivityFactory {
-
-    fun create(className: String, classLoader: ClassLoader): Activity {
-        val type = Class.forName(className, true, classLoader)
-        require(Activity::class.java.isAssignableFrom(type)) { "$className is not an Activity" }
-        return type.getDeclaredConstructor().newInstance() as Activity
-    }
-
-    /** Guest APK loader when the intent carries one, otherwise fall back. */
-    fun loaderFor(intent: Intent?, fallback: ClassLoader): ClassLoader {
-        val apk = GuestIntent.apkPath(intent) ?: return fallback
-        return GuestClassLoaders.loaderFor(
-            context = null,
-            apkPath = apk,
-            dataDir = GuestIntent.dataDir(intent).orEmpty(),
-            libDir = GuestIntent.libDir(intent).orEmpty(),
-        )
-    }
-}
-
-/**
- * Wakes a slot process and hands it a guest activity.
+ * Call flow:
  *
- * Order matters: the provider call is what spawns the process and delivers the
- * [ClientConfig]; starting the activity before that would launch the stub into a
- * process that has not attached yet.
+ * ```
+ * GuestLauncher.launch(context, packageName)
+ *   ├─ SlotManagerClient.acquire(packageName)      [binder to :engine]
+ *   │    └─ SlotAllocator.acquire → token + slotId
+ *   ├─ build ClientConfig for the acquired slot
+ *   ├─ attach(config)                              [content:// provider → :pN process]
+ *   │    └─ ProxyContentProvider.onCreate → Engine.onClientAttached
+ *   └─ startActivity(stub ProxyActivity)            [launches guest in :pN]
+ *        └─ EngineInstrumentation.newActivity → guest class loader
+ * ```
+ *
+ * If no slot is free, [SlotManagerClient.acquire] returns null and the launch
+ * fails with a clear log. We do not queue: a full sandbox is a full sandbox.
  */
 object GuestLauncher {
 
     private const val TAG = "Cortex.Launcher"
-    private const val STUB_PACKAGE = "com.cortex.engine.stub"
 
-    data class LaunchResult(val started: Boolean, val reason: String? = null)
+    /**
+     * Launch [packageName] into a free slot.
+     *
+     * @return the slot id on success, or -1 if no slot is available or the
+     *         package is not installed.
+     */
+    fun launch(context: Context, packageName: String): Int {
+        if (!com.cortex.engine.core.apps.PackageRepository.isInstalled(packageName)) {
+            EngineLog.e(TAG, "package $packageName is not installed")
+            return -1
+        }
 
-    fun stubClassFor(slotId: Int): String = "$STUB_PACKAGE.ProxyActivity\$P$slotId"
+        // 1. Acquire a slot from the server.
+        val client = SlotManagerClient(context)
+        val acquired = client.acquire(packageName) ?: run {
+            EngineLog.w(TAG, "no free slot for $packageName")
+            return -1
+        }
 
-    fun authorityFor(context: Context, slotId: Int): String =
-        EngineContract.proxyAuthority(context.packageName, slotId)
+        val slot = acquired.slot
+        val token = acquired.token
+        val processName = "${Engine.SLOT_PROCESS_PREFIX}${slot.id}"
 
-    /** Launches the app's first declared activity. */
-    fun launch(context: Context, slotId: Int, app: InstalledApp): LaunchResult {
-        val activity = app.launchActivity
-            ?: return LaunchResult(false, "no activity declared in ${app.packageName}")
-        return launch(context, slotId, app, activity)
+        // 2. Build the ClientConfig for this slot.
+        val config = ClientConfig.forSlot(
+            packageName = packageName,
+            processName = processName,
+            slotId = slot.id,
+            userId = com.cortex.engine.core.apps.PackageRepository.getUid(packageName) ?: 0,
+            appId = 10000 + slot.id,
+            dataDir = com.cortex.engine.core.storage.RootLayout.guestDataDir(
+                com.cortex.engine.core.apps.PackageRepository.getUid(packageName) ?: 0,
+                packageName,
+            ).absolutePath,
+            sourceDir = com.cortex.engine.core.storage.RootLayout.guestApk(packageName).absolutePath,
+            nativeLibDir = com.cortex.engine.core.storage.RootLayout.guestLibDir(packageName).absolutePath,
+            guestDataDir = com.cortex.engine.core.storage.RootLayout.guestDataPath(packageName),
+            slotToken = token,
+        )
+
+        // 3. Attach the slot process: send the config through the provider.
+        attach(context, slot.id, config)
+
+        // 4. Launch the stub ProxyActivity in the slot process. This is what
+        //    causes the system to fork the :pN process and start the guest.
+        launchStub(context, slot.id, packageName, token)
+
+        EngineLog.i(TAG, "launched $packageName into slot ${slot.id}")
+        return slot.id
     }
 
-    fun launch(context: Context, slotId: Int, app: InstalledApp, activityClass: String): LaunchResult {
-        // B5b: the engine's slot manager is the single authority — never
-        // launch into a slot that was not acquired through it.
-        val slot = when (val outcome =
-            com.cortex.engine.core.client.SlotManagerClient.acquire(context, app.packageName, slotId)) {
-            is com.cortex.engine.core.client.AcquireOutcome.Acquired -> outcome.slot
-            com.cortex.engine.core.client.AcquireOutcome.Busy ->
-                return LaunchResult(false, "slot $slotId busy (${app.packageName})")
-            com.cortex.engine.core.client.AcquireOutcome.Invalid ->
-                return LaunchResult(false, "slot manager unreachable")
-        }
-        val slotId = slot.id
+    /**
+     * Send the attach payload to the slot process via its content provider.
+     * The provider's `call()` method writes the config to a shared location;
+     * the slot process reads it in `onCreate` and calls
+     * [Engine.onClientAttached].
+     */
+    private fun attach(context: Context, slotId: Int, config: ClientConfig) {
+        val authority = EngineContract.proxyAuthority(context.packageName, slotId)
+        val uri = Uri.parse("content://$authority/attach")
 
-        if (!attach(context, slotId, app)) {
-            com.cortex.engine.core.client.SlotManagerClient.release(context, slotId)
-            return LaunchResult(false, "attach failed for ${app.packageName}")
-        }
-
-        val intent = Intent().apply {
-            setClassName(context.packageName, stubClassFor(slotId))
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            putExtra(EngineContract.EXTRA_SLOT_ID, slotId)
-            putExtra(GuestIntent.EXTRA_GUEST_CLASS, activityClass)
-            putExtra(GuestIntent.EXTRA_GUEST_PACKAGE, app.packageName)
-            putExtra(GuestIntent.EXTRA_GUEST_APK, app.apkPath)
-            putExtra(GuestIntent.EXTRA_GUEST_DATA, app.guestDataDir)
-            putExtra(GuestIntent.EXTRA_GUEST_LIB, app.libDir)
+        val extras = android.os.Bundle().apply {
+            putInt(EngineContract.KEY_CONTRACT_VERSION, EngineContract.VERSION)
+            putInt(EngineContract.KEY_SLOT_ID, slotId)
+            putLong(EngineContract.KEY_SLOT_TOKEN, config.slotToken)
+            putString(EngineContract.KEY_SLOT_PACKAGE, config.packageName)
+            // The full config is written to a file that the provider reads.
+            val configPath = com.cortex.engine.core.storage.RootLayout
+                .systemDir()
+                .resolve("slot_${slotId}_config.bin")
+            runCatching {
+                configPath.writeBytes(config.toBytes())
+            }.onFailure {
+                EngineLog.e(TAG, "failed to write attach config for slot $slotId", it)
+            }
         }
 
-        return try {
-            context.startActivity(intent)
-            LaunchResult(true)
-        } catch (t: Throwable) {
-            EngineLog.e(TAG, "startActivity failed", t)
-            com.cortex.engine.core.client.SlotManagerClient.release(context, slotId)
-            LaunchResult(false, t.message)
+        runCatching {
+            context.contentResolver.call(uri, EngineContract.METHOD_ATTACH, null, extras)
+        }.onFailure {
+            EngineLog.e(TAG, "attach call failed for slot $slotId", it)
         }
     }
 
     /**
-     * Delivers the client config through the slot provider.
-     *
-     * A ContentProvider call creates the process if it is not alive, which is the
-     * only way to hand over state before the first activity exists.
+     * Start the stub ProxyActivity in the slot process. The stub Activity is
+     * declared in the manifest for every slot; starting it causes the system
+     * to fork the slot process and run the attach sequence.
      */
-    fun attach(context: Context, slotId: Int, app: InstalledApp): Boolean {
-        val config = ClientConfig(
-            packageName = app.packageName,
-            processName = ":p$slotId",
-            slotId = slotId,
-            userId = app.userId,
-            appId = app.appId,
-            flags = 0,
-            dataDir = app.dataDir,
-            sourceDir = app.apkPath,
-            nativeLibDir = app.libDir,
-            guestApkPath = app.guestApkPath,
-            guestDataDir = app.guestDataDir,
-        )
+    private fun launchStub(context: Context, slotId: Int, packageName: String, token: Long) {
+        val intent = Intent(context, Class.forName("com.cortex.engine.stub.ProxyActivity\$P$slotId"))
+            .apply {
+                setPackage(context.packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                putExtra(EngineContract.EXTRA_SLOT_ID, slotId)
+                putExtra(EngineContract.EXTRA_SLOT_TOKEN, token)
+                putExtra(EngineContract.EXTRA_GUEST_PACKAGE, packageName)
+            }
 
-        val bundle = EngineBundles.bundleOf(EngineContract.KEY_CLIENT_CONFIG to config)
-        val uri = Uri.parse("content://${authorityFor(context, slotId)}")
-
-        return try {
-            val reply = context.contentResolver.call(uri, EngineContract.METHOD_ATTACH, null, bundle)
-            val code = reply?.getInt(EngineContract.KEY_RESULT_CODE, -1) ?: -1
-            EngineLog.i(TAG, "attach slot $slotId -> code=$code")
-            code == EngineContract.RESULT_OK
-        } catch (t: Throwable) {
-            EngineLog.e(TAG, "attach threw", t)
-            false
+        runCatching {
+            context.startActivity(intent)
+        }.onFailure {
+            EngineLog.e(TAG, "failed to launch stub for slot $slotId", it)
         }
     }
 
-    /** B2 path: prove the hook with the built-in probe activity. */
-    fun launchProbe(context: Context, slotId: Int = 0): LaunchResult {
-        val probe = InstalledApp(
-            packageName = context.packageName,
-            label = "probe",
-            versionCode = 0,
-            versionName = "0",
-            apkPath = "",
-            dataDir = context.filesDir.absolutePath,
-            libDir = context.applicationInfo.nativeLibraryDir,
-            activities = listOf(ProbeGuestActivity.NAME),
-        )
+    /**
+     * Release a slot and stop the guest.
+     *
+     * @return true when the slot was released (token matched).
+     */
+    fun stop(context: Context, slotId: Int, token: Long): Boolean {
+        return SlotManagerClient(context).release(slotId, token)
+    }
 
-        // The probe occupies a slot like any other guest: the control plane
-        // stays the single authority even on the diagnostic path.
-        val slot = when (val outcome =
-            com.cortex.engine.core.client.SlotManagerClient.acquire(context, probe.packageName, slotId)) {
-            is com.cortex.engine.core.client.AcquireOutcome.Acquired -> outcome.slot
-            com.cortex.engine.core.client.AcquireOutcome.Busy ->
-                return LaunchResult(false, "slot $slotId busy (probe)")
-            com.cortex.engine.core.client.AcquireOutcome.Invalid ->
-                return LaunchResult(false, "slot manager unreachable")
-        }
-        val slotId = slot.id
-
-        val intent = Intent().apply {
-            setClassName(context.packageName, stubClassFor(slotId))
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            putExtra(EngineContract.EXTRA_SLOT_ID, slotId)
-            putExtra(GuestIntent.EXTRA_GUEST_CLASS, ProbeGuestActivity.NAME)
-            putExtra(GuestIntent.EXTRA_GUEST_PACKAGE, context.packageName)
-        }
-        return try {
-            context.startActivity(intent)
-            LaunchResult(true)
-        } catch (t: Throwable) {
-            com.cortex.engine.core.client.SlotManagerClient.release(context, slotId)
-            LaunchResult(false, t.message)
-        }
+    /**
+     * List the current slot states.
+     */
+    fun listSlots(context: Context): List<SlotManagerClient.SlotState> {
+        return SlotManagerClient(context).list()
     }
 }

@@ -20,12 +20,15 @@ pluginManagement {
     }
 }
 
+// Plugin versions come from gradle.properties (agpVersion / kotlinVersion) so
+// they are pinned once per root instead of hardcoded here and repeated in the
+// engine's libs.versions.toml.
 plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
-    id("com.android.application") version "8.7.3" apply false
-    id("com.android.library") version "8.7.3" apply false
-    id("org.jetbrains.kotlin.android") version "2.0.21" apply false
-    id("org.jetbrains.kotlin.jvm") version "2.0.21" apply false
+    id("com.android.application") version providers.gradleProperty("agpVersion").get() apply false
+    id("com.android.library") version providers.gradleProperty("agpVersion").get() apply false
+    id("org.jetbrains.kotlin.android") version providers.gradleProperty("kotlinVersion").get() apply false
+    id("org.jetbrains.kotlin.jvm") version providers.gradleProperty("kotlinVersion").get() apply false
 }
 
 dependencyResolutionManagement {

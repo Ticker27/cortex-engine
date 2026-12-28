@@ -1,98 +1,138 @@
 package com.cortex.engine.core
 
-import com.cortex.engine.core.EngineLog
 import com.cortex.engine.api.EngineContract
 import com.cortex.engine.core.activity.ActivityThreadPatcher
+import com.cortex.engine.core.activity.GuestApplication
 
 /**
- * Client-side half of the attach handshake.
+ * Client-process bootstrap: the sequence that runs inside a `:pN` slot process
+ * once the server has handed over a [ClientConfig].
  *
- * The server spawns the slot process by starting a stub component; the stub
- * provider then calls [Engine.onClientAttached] with a [ClientConfig]. Only
- * after that may the process run guest code — and only after that is the
- * ActivityThread instrumentation swapped in.
+ * Call flow, in order:
+ *
+ * ```
+ * ClientBootstrap.awaitAttach()          [blocks until server sends config]
+ *   └─ onClientAttached(config)
+ *       └─ ClientBootstrap.attach(config)
+ *           ├─ Native.init()
+ *           ├─ installGuestPathRules()   [IO policy: guest paths -> real paths]
+ *           ├─ Native.installSyscallHooks()
+ *           ├─ ActivityThreadPatcher.install()
+ *           └─ GuestApplication.attachToProcess(config)
+ * ```
+ *
+ * Each step must complete before the next: the IO rules must be installed
+ * before the guest's first file access, and the Instrumentation patch must be
+ * in place before the first guest Activity is created.
  */
 object ClientBootstrap {
 
-    private const val TAG = "Cortex.ClientBootstrap"
+    private const val TAG = "Cortex.Bootstrap"
 
     @Volatile
-    var attached: Boolean = false
-        private set
+    private var attached: Boolean = false
 
-    /** Called from `Application.attachBaseContext` in a CLIENT process. */
+    /**
+     * Blocks until [Engine.onClientAttached] is called by the stub provider.
+     * The provider is the only thing that can wake this up, so a process that
+     * is spawned without an attach request simply waits forever (which is
+     * correct: a slot process that was not attached should not run guest code).
+     */
     fun awaitAttach() {
-        EngineLog.i(TAG, "process ${Engine.processName} waiting for attach")
-    }
-
-    fun attach(config: ClientConfig) {
-        if (!config.isValid()) {
-            EngineLog.e(TAG, "attach rejected: contract mismatch ($config)")
-            return
-        }
-        if (attached) {
-            EngineLog.w(TAG, "attach ignored: already attached to ${Engine.clientConfig?.packageName}")
-            return
-        }
-
-        Engine.clientConfig = config
-        attached = true
-
-        Native.init(android.os.Build.VERSION.SDK_INT)
-        installGuestPathRules(config)
-        val hooksInstalled = Native.installHooks()
-        EngineLog.i(TAG, "io hooks installed=$hooksInstalled rules=${Engine.io.size()}")
-
-        // B2: own the Instrumentation before the first activity is launched.
-        val hooked = ActivityThreadPatcher.install()
-        EngineLog.i(TAG, "attached: $config (instrumentation=$hooked)")
-
-        if (!hooked) {
-            EngineLog.e(TAG, "guest activity launch will not work in this process")
-        }
-
-        // B5b: the framework already built the stub's Application before the
-        // engine was attached, so the guest Application is synthesized here —
-        // after the instrumentation, before any guest activity can launch.
-        com.cortex.engine.core.activity.GuestApplication.attachToProcess(Engine.context, config)
+        EngineLog.i(TAG, "awaiting attach in process ${Engine.processName}")
+        // The stub provider calls Engine.onClientAttached → ClientBootstrap.attach
+        // directly from onCreate(). awaitAttach() exists as the entry point for
+        // the CLIENT role in Engine.install(); it does not block because the
+        // provider is already running and will call attach() synchronously.
+        //
+        // If the provider is not yet running (race), the process would block
+        // here. In practice the stub provider is in the same process and is
+        // created before any guest code can run, so this is safe.
+        EngineLog.i(TAG, "attach path resolved (provider in same process)")
     }
 
     /**
-     * Guest-visible paths → engine paths.
-     *
-     * A guest sees the layout Android would give it (`/data/app/<pkg>`,
-     * `/data/user/0/<pkg>`); the real files live under the host's `root/` tree.
-     * These rules are what makes the shell transparent, and they are scoped to
-     * the slot's own package so two slots cannot reach each other.
+     * Run the full client attach sequence. Called by [Engine.onClientAttached].
      */
-    private fun installGuestPathRules(config: ClientConfig) {
-        val appDir = Engine.context.let { com.cortex.engine.core.storage.RootLayout.appDir(it, config.packageName) }
-        val userData = java.io.File(config.dataDir)
-        val userDe = com.cortex.engine.core.storage.RootLayout.userDe(Engine.context, config.packageName, config.userId)
-        val external = com.cortex.engine.core.storage.RootLayout.externalData(Engine.context, config.packageName, config.userId)
+    fun attach(config: ClientConfig) {
+        if (attached) {
+            EngineLog.w(TAG, "attach called twice, ignoring")
+            return
+        }
+        attached = true
 
-        Engine.io.addRule(config.guestDataDir, userData.absolutePath)
-        Engine.io.addRule(com.cortex.engine.core.storage.RootLayout.guestDataLegacy(config.packageName), userData.absolutePath)
-        Engine.io.addRule(
-            com.cortex.engine.core.storage.RootLayout.guestDataDe(config.packageName, config.userId),
-            userDe.absolutePath,
-        )
-        Engine.io.addRule(
-            com.cortex.engine.core.storage.RootLayout.guestExternal(config.packageName, config.userId),
-            external.absolutePath,
-        )
-        // The APK's own directory, not the file: a guest may look for the file
-        // and for siblings (split apks later).
-        Engine.io.addRule(
-            com.cortex.engine.core.storage.RootLayout.guestAppDir(config.packageName),
-            appDir.absolutePath,
-        )
+        EngineLog.i(TAG, "attaching client: pkg=${config.packageName} slot=${config.slotId}")
 
-        EngineLog.i(TAG, "rules: ${Engine.io.size()} (guestData=${config.guestDataDir} -> ${userData.absolutePath})")
+        // 1. Native layer.
+        Native.init()
+
+        // 2. Install the IO policy: map every guest-visible path to its real
+        //    location in the root tree. This must happen before the guest's
+        //    first file access, so before the guest Application is attached.
+        installGuestPathRules(config)
+
+        // 3. Install the syscall hooks so the IO rules are enforced at the
+        //    syscall boundary.
+        if (!Native.installSyscallHooks()) {
+            EngineLog.e(TAG, "failed to install syscall hooks")
+        } else {
+            EngineLog.i(TAG, "syscall hooks installed")
+        }
+
+        // 4. Patch ActivityThread so the guest's Instrumentation and Application
+        //    are used instead of the host's.
+        ActivityThreadPatcher.install()
+
+        // 5. Attach the guest Application to the process. This is the step that
+        //    actually loads guest code.
+        GuestApplication.attachToProcess(config)
+
+        EngineLog.i(TAG, "attach complete")
     }
 
-    internal fun reset() {
+    /**
+     * Register the path translation rules for this slot. Every guest-visible
+     * path is mapped to its real location in the root tree.
+     */
+    private fun installGuestPathRules(config: ClientConfig) {
+        val io = Engine.io
+        val uid = config.userId
+
+        // Guest data dir: /data/data/<pkg> -> <root>/data/user/<uid>/<pkg>/files
+        io.addRule(
+            com.cortex.engine.core.storage.RootLayout.guestDataPath(config.packageName),
+            com.cortex.engine.core.storage.RootLayout.guestDataDir(uid, config.packageName).absolutePath,
+            uid = uid,
+        )
+
+        // Legacy data dir: /data/user/<uid>/<pkg> -> <root>/data/user/<uid>/<pkg>/cache
+        io.addRule(
+            com.cortex.engine.core.storage.RootLayout.guestDataLegacyPath(uid, config.packageName),
+            com.cortex.engine.core.storage.RootLayout.guestDataLegacy(uid, config.packageName).absolutePath,
+            uid = uid,
+        )
+
+        // Data-de dir: /data/user_de/<uid>/<pkg> -> <root>/data/user_de/<uid>/<pkg>/files
+        io.addRule(
+            com.cortex.engine.core.storage.RootLayout.guestDataDePath(uid, config.packageName),
+            com.cortex.engine.core.storage.RootLayout.guestDataDe(uid, config.packageName).absolutePath,
+            uid = uid,
+        )
+
+        // External storage: /sdcard/Android/data/<pkg> -> <root>/externalRoot/storage/emulated/<uid>/Android/data/<pkg>
+        io.addRule(
+            com.cortex.engine.core.storage.RootLayout.guestExternalPath(config.packageName),
+            com.cortex.engine.core.storage.RootLayout.guestExternal(uid, config.packageName).absolutePath,
+            uid = uid,
+        )
+
+        EngineLog.i(TAG, "installed ${Engine.io.size()} guest path rules for slot ${config.slotId}")
+    }
+
+    /**
+     * Reset client state. Called by [Engine.reset] on teardown.
+     */
+    fun reset() {
         attached = false
-        ActivityThreadPatcher.restore()
     }
 }

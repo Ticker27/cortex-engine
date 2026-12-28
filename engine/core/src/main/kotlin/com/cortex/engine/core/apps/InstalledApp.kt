@@ -1,97 +1,98 @@
 package com.cortex.engine.core.apps
 
-import com.cortex.engine.core.storage.RootLayout
+import com.cortex.engine.core.EngineLog
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
 /**
- * One installed guest app.
+ * One guest app installed in the engine index.
  *
- * Real paths point into the engine's `root/` tree; guest paths are what the app
- * itself sees (`/data/app/<pkg>/base.apk`, `/data/user/0/<pkg>`). Keeping both in
- * one record stops the two views from drifting apart.
+ * Stored as a JSON record in `packages.json` under the system tree. The
+ * record captures everything the engine needs to launch the app: the APK
+ * location, the guest-visible package name, the UID, and the native library
+ * directory.
+ *
+ * The guest never sees this record directly — it sees the spoofed responses
+ * from [com.cortex.engine.core.activity.GuestPackageManager], which are
+ * generated from this record.
  */
 data class InstalledApp(
     val packageName: String,
-    val label: String,
-    val versionCode: Long,
     val versionName: String,
+    val versionCode: Int,
+    val uid: Int,
     val apkPath: String,
-    val dataDir: String,
-    val libDir: String,
-    val activities: List<String>,
-    val userId: Int = 0,
-    val appId: Int = 0,
-    val installedAt: Long = System.currentTimeMillis(),
-    /**
-     * Application class declared by the guest manifest (`android:name` on
-     * `<application>`). Guest manifests without one — like the sample — get the
-     * platform default. B5b's guest Application synthesis reads this.
-     */
-    val applicationClass: String = "android.app.Application",
+    val nativeLibDir: String,
+    val label: String,
+    val minSdk: Int = 0,
+    val targetSdk: Int = 0,
 ) {
-    val guestApkPath: String get() = RootLayout.guestApk(packageName)
-    val guestDataDir: String get() = RootLayout.guestData(packageName, userId)
-    val uidLabel: String get() = "u${userId}_a$appId"
-
-    fun toJson(): JSONObject = JSONObject().apply {
-        put("package", packageName)
-        put("label", label)
-        put("versionCode", versionCode)
-        put("versionName", versionName)
-        put("apk", apkPath)
-        put("data", dataDir)
-        put("lib", libDir)
-        put("activities", JSONArray(activities))
-        put("userId", userId)
-        put("appId", appId)
-        put("installedAt", installedAt)
-        put("applicationClass", applicationClass)
-    }
-
-    /** Default launch target: the app's first declared activity. */
-    val launchActivity: String?
-        get() = activities.firstOrNull()
+    fun toJson(): JSONObject = JSONObject()
+        .put("packageName", packageName)
+        .put("versionName", versionName)
+        .put("versionCode", versionCode)
+        .put("uid", uid)
+        .put("apkPath", apkPath)
+        .put("nativeLibDir", nativeLibDir)
+        .put("label", label)
+        .put("minSdk", minSdk)
+        .put("targetSdk", targetSdk)
 
     companion object {
-        fun fromJson(json: JSONObject): InstalledApp = InstalledApp(
-            packageName = json.optString("package"),
-            label = json.optString("label"),
-            versionCode = json.optLong("versionCode"),
-            versionName = json.optString("versionName"),
-            apkPath = json.optString("apk"),
-            dataDir = json.optString("data"),
-            libDir = json.optString("lib"),
-            activities = json.optJSONArray("activities")?.let { array ->
-                (0 until array.length()).map(array::getString)
-            } ?: emptyList(),
-            userId = json.optInt("userId", 0),
-            appId = json.optInt("appId", 0),
-            installedAt = json.optLong("installedAt"),
-            applicationClass = json.optString("applicationClass", "android.app.Application"),
+        private const val TAG = "Cortex.InstalledApp"
+
+        fun fromJson(obj: JSONObject): InstalledApp = InstalledApp(
+            packageName = obj.optString("packageName", ""),
+            versionName = obj.optString("versionName", ""),
+            versionCode = obj.optInt("versionCode", 0),
+            uid = obj.optInt("uid", 0),
+            apkPath = obj.optString("apkPath", ""),
+            nativeLibDir = obj.optString("nativeLibDir", ""),
+            label = obj.optString("label", ""),
+            minSdk = obj.optInt("minSdk", 0),
+            targetSdk = obj.optInt("targetSdk", 0),
         )
 
-        fun load(file: File): List<InstalledApp> {
-            if (!file.exists()) return emptyList()
+        /**
+         * Serialize a list to the packages.json format.
+         */
+        fun saveAll(apps: List<InstalledApp>, file: File): Boolean {
             return runCatching {
-                val root = JSONObject(file.readText())
-                val array = root.optJSONArray("apps") ?: return emptyList()
-                (0 until array.length()).map { fromJson(array.getJSONObject(it)) }
-            }.getOrDefault(emptyList())
+                val arr = JSONArray()
+                apps.forEach { arr.put(it.toJson()) }
+                file.writeText(arr.toString(2))
+                true
+            }.onFailure {
+                EngineLog.e(TAG, "failed to save packages index", it)
+                false
+            }.getOrDefault(false)
         }
 
-        fun save(file: File, apps: List<InstalledApp>) {
-            file.parentFile?.mkdirs()
-            val json = JSONObject().put("apps", JSONArray().apply {
-                apps.forEach { put(it.toJson()) }
-            })
-            val staged = File(file.parentFile, file.name + ".tmp")
-            staged.writeText(json.toString())
-            if (!staged.renameTo(file)) {
-                file.delete()
-                staged.renameTo(file)
-            }
+        /**
+         * Read all installed apps from the packages.json file.
+         */
+        fun loadAll(file: File): List<InstalledApp> {
+            if (!file.exists()) return emptyList()
+            return runCatching {
+                val arr = JSONArray(file.readText())
+                (0 until arr.length()).map { arr.getJSONObject(it) }.map { fromJson(it) }
+            }.onFailure {
+                EngineLog.w(TAG, "failed to load packages index", it)
+                emptyList()
+            }.getOrDefault(emptyList())
         }
     }
+
+    /** Guest-visible data dir (the path name, not the real path). */
+    fun guestDataDirPath(): String =
+        com.cortex.engine.core.storage.RootLayout.guestDataPath(packageName)
+
+    /** Real on-disk data dir for this app. */
+    fun realDataDir(): File =
+        com.cortex.engine.core.storage.RootLayout.guestDataDir(uid, packageName)
+
+    /** Real on-disk APK path. */
+    fun realApkPath(): File =
+        com.cortex.engine.core.storage.RootLayout.guestApk(packageName)
 }

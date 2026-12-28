@@ -1,0 +1,36 @@
+There are 27 section headers, starting at offset 0x825a78:
+
+Section Headers:
+  [Nr] Name              Type            Address          Off    Size   ES Flg Lk Inf Al
+  [ 0]                   NULL            0000000000000000 000000 000000 00      0   0  0
+  [ 1] .note.android.ident NOTE          0000000000000238 000238 000098 00   A  0   0  4
+  [ 2] .note.gnu.build-id NOTE           00000000000002d0 0002d0 000024 00   A  0   0  4
+  [ 3] .dynsym           DYNSYM          00000000000002f8 0002f8 000e70 18   A  7   1  8
+  [ 4] .gnu.version      VERSYM          0000000000001168 001168 000134 02   A  3   0  2
+  [ 5] .gnu.version_r    VERNEED         000000000000129c 00129c 000040 00   A  7   2  4
+  [ 6] .gnu.hash         GNU_HASH        00000000000012e0 0012e0 000084 00   A  3   0  8
+  [ 7] .dynstr           STRTAB          0000000000001364 001364 000af3 00   A  0   0  1
+  [ 8] .rela.dyn         RELA            0000000000001e58 001e58 00df50 18   A  3   0  8
+  [ 9] .rela.plt         RELA            000000000000fda8 00fda8 000ca8 18  AI  3  22  8
+  [10] .rodata           PROGBITS        0000000000010a50 010a50 032d64 00 AMS  0   0 16
+  [11] .gcc_except_table PROGBITS        00000000000437b4 0437b4 0037f8 00   A  0   0  4
+  [12] .eh_frame_hdr     PROGBITS        0000000000046fac 046fac 0020dc 00   A  0   0  4
+  [13] .eh_frame         PROGBITS        0000000000049088 049088 0090c4 00   A  0   0  8
+  [14] .text             PROGBITS        0000000000052150 052150 7ccd5c 00  AX  0   0 16
+  [15] .mytext           PROGBITS        000000000081eeac 81eeac 0000f4 00  AX  0   0  4
+  [16] .plt              PROGBITS        000000000081efa0 81efa0 000890 00  AX  0   0 16
+  [17] .data.rel.ro      PROGBITS        0000000000820830 81f830 005438 00  WA  0   0  8
+  [18] .fini_array       FINI_ARRAY      0000000000825c68 824c68 000010 00  WA  0   0  8
+  [19] .init_array       INIT_ARRAY      0000000000825c78 824c78 000160 00  WA  0   0  8
+  [20] .dynamic          DYNAMIC         0000000000825dd8 824dd8 0001b0 10  WA  7   0  8
+  [21] .got              PROGBITS        0000000000825f88 824f88 000470 00  WA  0   0  8
+  [22] .got.plt          PROGBITS        00000000008263f8 8253f8 000450 00  WA  0   0  8
+  [23] .data             PROGBITS        0000000000827848 825848 000070 00  WA  0   0  8
+  [24] .bss              NOBITS          0000000000828000 8258b8 012bb8 00 WAR  0   0 4096
+  [25] .comment          PROGBITS        0000000000000000 8258b8 0000b1 01  MS  0   0  1
+  [26] .shstrtab         STRTAB          0000000000000000 825969 00010c 00      0   0  1
+Key to Flags:
+  W (write), A (alloc), X (execute), M (merge), S (strings), I (info),
+  L (link order), O (extra OS processing required), G (group), T (TLS),
+  C (compressed), x (unknown), o (OS specific), E (exclude),
+  R (retain), y (purecode), p (processor specific)

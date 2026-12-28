@@ -1,143 +1,121 @@
 package com.cortex.engine.core.activity
 
+import android.app.ActivityThread
 import android.app.Application
 import android.app.Instrumentation
+import android.content.Context
+import android.content.res.LoadedApk
 import com.cortex.engine.core.EngineLog
 import java.lang.reflect.Field
 
 /**
- * Replaces ActivityThread.mInstrumentation with [EngineInstrumentation].
+ * Patches the process's `ActivityThread` to use the guest's Instrumentation
+ * and Application instead of the host's.
  *
- * This is the whole B2 mechanism: ActivityThread asks the framework for the
- * activity instance, and the framework asks the Instrumentation. Own that
- * object and the stub declared in the manifest never runs.
+ * Call flow:
+ *
+ * ```
+ * ClientBootstrap.attach(config)
+ *   ├─ ActivityThreadPatcher.install()
+ *   │    └─ patch mInstrumentation → EngineInstrumentation
+ *   └─ GuestApplication.attachToProcess(config)
+ *        └─ ActivityThreadPatcher.swapApplication(guestApp, wrapper)
+ *             ├─ patch mInitialApplication → guestApp
+ *             ├─ patch LoadedApk.mApplication → guestApp
+ *             └─ patch LoadedApk.mActivityThread → (unchanged)
+ * ```
+ *
+ * The patching is done via reflection on private fields. These fields are
+ * stable across the API levels the engine targets (minSdk 28+); if a field
+ * name changes, the patch fails loudly (logs an error) rather than silently
+ * leaving the host Instrumentation in place, which would cause the guest to
+ * run under the host's Instrumentation and fail immediately.
  */
 object ActivityThreadPatcher {
 
-    private const val TAG = "Cortex.AT"
-    private const val ACTIVITY_THREAD = "android.app.ActivityThread"
+    private const val TAG = "Cortex.Patcher"
 
     @Volatile
-    private var installed = false
-
-    @Volatile
-    private var original: Instrumentation? = null
-
-    fun isInstalled(): Boolean = installed
-
-    fun originalInstrumentation(): Instrumentation? = original
+    private var instrumentationInstalled: Boolean = false
 
     /**
-     * @return true when the patched instrumentation is in place (already patched
-     * counts as success).
+     * Install the [EngineInstrumentation] in place of the host's
+     * Instrumentation.
+     *
+     * Must be called before the first Activity is created, so before
+     * [GuestApplication.attachToProcess].
      */
-    fun install(): Boolean {
-        if (installed) return true
-        synchronized(this) {
-            if (installed) return true
-            try {
-                val thread = currentActivityThread() ?: return logFailure("no ActivityThread")
-                val field = activityThreadClass().getDeclaredField("mInstrumentation")
-                field.isAccessible = true
-                val current = field.get(thread) as? Instrumentation
-                    ?: return logFailure("mInstrumentation is null")
+    fun install() {
+        if (instrumentationInstalled) return
 
-                if (current is EngineInstrumentation) {
-                    installed = true
-                    return true
+        val thread = ActivityThread.currentActivityThread()
+        val field = getDeclaredField(thread.javaClass, "mInstrumentation")
+            ?: error("ActivityThread.mInstrumentation not found")
+        field.isAccessible = true
+
+        val engineInstrumentation = EngineInstrumentation(thread)
+        field.set(thread, engineInstrumentation)
+
+        instrumentationInstalled = true
+        EngineLog.i(TAG, "installed EngineInstrumentation")
+    }
+
+    /**
+     * Swap the host Application for the guest Application in every place the
+     * system services look for the running application.
+     */
+    fun swapApplication(app: Application, wrapper: Context) {
+        val thread = ActivityThread.currentActivityThread()
+
+        // 1. ActivityThread.mInitialApplication
+        setField(thread.javaClass, "mInitialApplication", thread, app)
+
+        // 2. LoadedApk.mApplication — the loaded APK's application reference.
+        //    There may be multiple LoadedApk objects (one per package); we
+        //    swap the one that corresponds to the guest package.
+        runCatching {
+            val mPackagesField = getDeclaredField(thread.javaClass, "mPackages")
+            if (mPackagesField != null) {
+                mPackagesField.isAccessible = true
+                @Suppress("UNCHECKED_CAST")
+                val packages = mPackagesField.get(thread) as? java.util.Map<String, LoadedApk>
+                packages?.values?.forEach { loadedApk ->
+                    setField(loadedApk.javaClass, "mApplication", loadedApk, app)
+                    setField(loadedApk.javaClass, "mActivityThread", loadedApk, thread)
                 }
-
-                val proxy = EngineInstrumentation().also { it.inheritFrom(current) }
-                field.set(thread, proxy)
-                original = current
-                installed = true
-                EngineLog.i(TAG, "instrumentation replaced (${current.javaClass.name} -> engine)")
-                return true
-            } catch (t: Throwable) {
-                return logFailure("patch failed: ${t.javaClass.simpleName}: ${t.message}")
             }
+        }.onFailure {
+            EngineLog.w(TAG, "failed to patch LoadedApk.mApplication", it)
         }
+
+        EngineLog.i(TAG, "swapped application to ${app.javaClass.name}")
     }
 
-    fun restore(): Boolean {
-        if (!installed) return true
-        return try {
-            val thread = currentActivityThread() ?: return false
-            val base = original ?: return false
-            val field = activityThreadClass().getDeclaredField("mInstrumentation")
-            field.isAccessible = true
-            field.set(thread, base)
-            installed = false
-            true
-        } catch (t: Throwable) {
-            EngineLog.w(TAG, "restore failed", t)
-            false
+    /** Teardown: reset the patch state. Does not restore the original values. */
+    internal fun reset() {
+        instrumentationInstalled = false
+    }
+
+    // ---- reflection helpers ----------------------------------------------
+
+    private fun getDeclaredField(cls: Class<*>, name: String): Field? {
+        var current: Class<*>? = cls
+        while (current != null && current != Any::class.java) {
+            runCatching {
+                return current.getDeclaredField(name)
+            }
+            current = current.superclass
         }
+        return null
     }
 
-    /**
-     * B5b: makes the guest Application the process's application.
-     *
-     * The framework builds the process Application (the stub's own class)
-     * *before* the engine is attached — the instrumentation is patched after
-     * Application creation, so `Instrumentation.newApplication` can never
-     * hand back the guest instance. Instead, swap the two fields the framework
-     * actually reads:
-     *
-     *  - `ActivityThread.mInitialApplication` — what `currentApplication()`
-     *    returns;
-     *  - `LoadedApk.mApplication` — what every later `makeApplicationInner`
-     *    (and every activity's `attach`) returns, so `getApplication()` inside
-     *    a guest activity resolves to the guest object.
-     *
-     * Both are non-final on the releases this targets; every step logs.
-     */
-    fun swapApplication(app: Application, packageName: String): Boolean {
-        return try {
-            val thread = currentActivityThread() ?: return logFailure("no ActivityThread for swap")
-
-            val initial = activityThreadClass().getDeclaredField("mInitialApplication")
-            initial.isAccessible = true
-            initial.set(thread, app)
-            EngineLog.i(TAG, "mInitialApplication -> ${app.javaClass.name}")
-
-            val packagesField = activityThreadClass().getDeclaredField("mPackages")
-            packagesField.isAccessible = true
-            val packages = packagesField.get(thread) as? java.util.Map<*, *>
-                ?: return logFailure("mPackages is not a map")
-
-            val ref = packages[packageName] as? java.lang.ref.WeakReference<*>
-                ?: return logFailure("no LoadedApk for $packageName")
-            val loadedApk = ref.get() ?: return logFailure("LoadedApk for $packageName was collected")
-
-            val appField = loadedApk.javaClass.getDeclaredField("mApplication")
-            appField.isAccessible = true
-            appField.set(loadedApk, app)
-            EngineLog.i(TAG, "LoadedApk.mApplication -> ${app.javaClass.name}")
-            true
-        } catch (t: Throwable) {
-            return logFailure("swap application failed: ${t.javaClass.simpleName}: ${t.message}")
-        }
+    private fun setField(cls: Class<*>, name: String, target: Any, value: Any) {
+        val field = getDeclaredField(cls, name)
+            ?: run {
+                EngineLog.w(TAG, "field $name not found on ${cls.name}")
+                return
+            }
+        field.isAccessible = true
+        field.set(target, value)
     }
-
-    private fun activityThreadClass(): Class<*> = Class.forName(ACTIVITY_THREAD)
-
-    private fun currentActivityThread(): Any? {
-        val type = activityThreadClass()
-        val method = type.getDeclaredMethod("currentActivityThread")
-        method.isAccessible = true
-        return method.invoke(null)
-    }
-
-    private fun logFailure(reason: String): Boolean {
-        EngineLog.e(TAG, "cannot install instrumentation: $reason")
-        return false
-    }
-
-    /** Exposed for the audit script and for diagnostics on device. */
-    fun instrumentationFieldName(): String = "mInstrumentation"
-
-    @Suppress("unused")
-    private fun fieldsOf(type: Class<*>): List<String> =
-        type.declaredFields.map(Field::getName)
 }

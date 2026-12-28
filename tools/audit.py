@@ -461,6 +461,57 @@ def audit_flutter_channel() -> None:
             problems.append(f"Dart reads '{key}' but MainActivity never sends it")
 
 
+def audit_slot_manager() -> None:
+    """Guard the binder payload order and the service-binding wait contract."""
+    path = os.path.join(
+        ROOT, "engine/core/src/main/kotlin/com/cortex/engine/core/client/SlotManager.kt"
+    )
+    text = read(path)
+    server_payload = (
+        "reply?.writeInt(result.slot.id)\n"
+        "            reply?.writeString(result.slot.packageName)\n"
+        "            reply?.writeLong(result.slot.generation)"
+    )
+    if server_payload not in text:
+        problems.append("SlotManager acquire reply must be id, package, generation")
+    if "SlotState(reply.readInt(), reply.readString(), reply.readLong())" not in text:
+        problems.append("SlotManager client must read id, package, generation")
+    safe_wait = (
+        "waitLatch?.await(timeoutMs, TimeUnit.MILLISECONDS)\n"
+        "        return synchronized(lock) { binder }"
+    )
+    if safe_wait not in text:
+        problems.append("SlotManagerClient must wait for binding outside the lock")
+
+
+def audit_dart_ffi() -> None:
+    """Keep the Dart bindings aligned with the exported C ABI."""
+    dart_path = os.path.join(ROOT, "host/lib/vcore_ffi.dart")
+    header_path = os.path.join(ROOT, "engine/native/src/main/cpp/vcore_abi.h")
+    pubspec_path = os.path.join(ROOT, "host/pubspec.yaml")
+    for path in (dart_path, header_path, pubspec_path):
+        if not os.path.exists(path):
+            problems.append(f"Dart FFI file missing: {rel(path)}")
+            return
+
+    dart = read(dart_path)
+    header = read(header_path)
+    pubspec = read(pubspec_path)
+    if "package:ffi/ffi.dart" not in dart:
+        problems.append("Dart FFI does not import package:ffi for native allocation")
+    if not re.search(r"^\s+ffi:\s*", pubspec, re.M):
+        problems.append("host/pubspec.yaml is missing the ffi dependency")
+    if "_libraryName = 'libengine.so'" not in dart:
+        problems.append("Dart FFI must open the packaged Android library libengine.so")
+
+    exported = set(re.findall(r"\b(vcore_[A-Za-z0-9_]+)\s*\(", header))
+    bound = set(re.findall(r"['\"](vcore_[A-Za-z0-9_]+)['\"]", dart))
+    for name in sorted(exported - bound):
+        problems.append(f"Dart FFI does not bind exported symbol {name}")
+    for name in sorted(bound - exported):
+        problems.append(f"Dart FFI binds symbol absent from vcore_abi.h: {name}")
+
+
 # ------------------------------------------------------------------- wire ----
 def audit_wire_contract() -> None:
     contract = read(
@@ -486,13 +537,20 @@ def audit_naming() -> None:
     """
     The reference build and this engine must not share a name. Anything that
     reintroduces it is a copy/paste slip, not a feature.
+
+    `docs/re_artifacts/` is exempt: it holds the reverse-engineering reports
+    of the reference build itself, which legitimately name the subject under
+    analysis. The rule targets engine/host code, not the analysis documents.
     """
     forbidden = "sn" + "ake"
+    exempt = "docs/re_artifacts"
     for path in all_kotlin_files():
         if forbidden in read(path).lower():
             problems.append(f"{rel(path)} mentions the reference project name")
     for dirpath, _, files in os.walk(ROOT):
         if ".git" in dirpath or "/build/" in dirpath or ".cache" in dirpath:
+            continue
+        if exempt in dirpath.replace(os.sep, "/"):
             continue
         for name in files:
             if name.endswith((".png", ".jar", ".jks")):
@@ -521,7 +579,9 @@ def main() -> int:
     audit_b3()
     audit_test_hook()
     audit_flutter_channel()
+    audit_dart_ffi()
     audit_wire_contract()
+    audit_slot_manager()
 
     if problems:
         print(f"{len(problems)} problem(s):")

@@ -36,5 +36,7 @@ libs/*.so
 .DS_Store
 Thumbs.db
 
-# quickcheck cache
+# quickcheck and Python caches
 .cache/
+__pycache__/
+*.py[cod]
