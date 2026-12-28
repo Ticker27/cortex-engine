@@ -2,66 +2,78 @@ import 'dart:ffi';
 import 'dart:io';
 
 /// Platform-specific library name.
-static const String _libraryName = 'cortex';
-
-// Generic pointer size and opaque handles.
-// (The Dart FFI layer works directly with Pointer<T>; no opaque aliases.)
+const String _libraryName = 'cortex';
 
 // ---------------------------------------------------------------------------
 // Exported C ABI functions from libcortex.so
 // ---------------------------------------------------------------------------
 
-/// Add a I/O redirection rule.
+/// The loaded [DynamicLibrary]. [loadCortexLibrary] must be called first;
+/// binding happens lazily so importing this file never touches the native
+/// library before the app is ready.
+DynamicLibrary? _lib;
+
+/// Load the native library and bind the ABI functions.
+/// Must be called once before using any of the other functions.
+DynamicLibrary loadCortexLibrary() {
+  _lib ??= DynamicLibrary.open(_libraryName);
+  return _lib!;
+}
+
+/// Add an I/O redirection rule.
 /// * from – real path (host filesystem)
 /// * to   – virtual path (guest sees this)
 /// * uid  – UID ( -1 = all )
 /// * flags – rule flags (kRecursive = 1 << 0, kDeny = 1 << 1)
-final nativeRule = NativeFunction<NativeFunction<
-    void Function(Pointer<Utf8>, Pointer<Utf8>, Int32, Int32)>>(
-    lookup<Function>('vcore_add_io_rule'),
+void Function(Pointer<Utf8>, Pointer<Utf8>, Int32, Int32) _nativeRule() =>
+    loadCortexLibrary()
+        .lookup<NativeFunction<
+            void Function(Pointer<Utf8>, Pointer<Utf8>, Int32, Int32)>>(
+            'vcore_add_io_rule')
+        .asFunction();
 
 /// Translate a guest path using the rule table.
 /// Returns a newly allocated UTF‑8 string; the caller must free it with free().
-final nativeTranslate = NativeFunction<NativeFunction<
-    Pointer<Utf8> Function(Pointer<Utf8>)>>(
-    lookup<Function>('vcore_translate_path'),
+Pointer<Utf8> Function(Pointer<Utf8>) _nativeTranslate() =>
+    loadCortexLibrary()
+        .lookup<NativeFunction<Pointer<Utf8> Function(Pointer<Utf8>)>>(
+            'vcore_translate_path')
+        .asFunction();
 
 /// Rule count.
-final nativeRuleCount = NativeFunction<NativeFunction<Int32 Function()>>>(
-    lookup<Function>('vcore_io_rule_count'),
+Int32 Function() _nativeRuleCount() =>
+    loadCortexLibrary()
+        .lookup<NativeFunction<Int32 Function()>>('vcore_io_rule_count')
+        .asFunction();
 
 /// Clear all rules.
-final nativeClearRules = NativeFunction<NativeFunction<Void Function()>>>(
-    lookup<Function>('vcore_clear_io_rules'),
+void Function() _nativeClearRules() =>
+    loadCortexLibrary()
+        .lookup<NativeFunction<Void Function()>>('vcore_clear_io_rules')
+        .asFunction();
 
 /// Install syscall hooks (openat, open, faccessat, mkdirat, statx).
 /// Returns true if at least one hook was patched.
-final nativeInstallHooks = NativeFunction<NativeFunction<Bool Function()>>>(
-    lookup<Function>('vcore_install_syscall_hooks'),
+Bool Function() _nativeInstallHooks() =>
+    loadCortexLibrary()
+        .lookup<NativeFunction<Bool Function()>>('vcore_install_syscall_hooks')
+        .asFunction();
 
 /// Initialize the native layer (called once at app start, e.g. from JNI_OnLoad).
 /// In a pure‑Dart setup you would call this after the library is loaded.
 /// It currently just logs; real init is done on the C++ side.
-final nativeInit = NativeFunction<NativeFunction<Void Function(Int32)>>>(
-    lookup<Function>('vcore_init'),
+Void Function(Int32) _nativeInit() =>
+    loadCortexLibrary()
+        .lookup<NativeFunction<Void Function(Int32)>>('vcore_init')
+        .asFunction();
 
 // ---------------------------------------------------------------------------
 // Helper utilities
 // ---------------------------------------------------------------------------
 
-/// Load the native library and bind the ABI functions.
-/// Must be called once before using any of the other functions.
-DynamicLibrary loadCortexLibrary() {
-  // On Android the library is extracted to /data/app/.../lib/cortex.so.
-  // Dart's DynamicLibrary.open expects the library to be on the native library path.
-  final lib = DynamicLibrary.open(_libraryName);
-  return lib;
-}
-
 /// Translate a guest path and return the virtual path, or the original if no rule matches.
 String translatePath(String path, {bool requireRule = false}) {
-  final lib = loadCortexLibrary();
-  final fn = nativeTranslate.asFunction<Pointer<Utf8> Function(Pointer<Utf8>)>();
+  final fn = _nativeTranslate();
   final input = Utf8Pointer.fromString(path);
   final resultPtr = fn(input);
   if (resultPtr == nullptr) {
@@ -69,36 +81,28 @@ String translatePath(String path, {bool requireRule = false}) {
   }
   final result = resultPtr.toDartString();
   // The C side allocated the string with malloc; free it.
-  free(Pointer<Utf8>.fromAddress(reinterpretation<int>(resultPtr)));
+  free(resultPtr.cast<Void>());
   return result;
 }
 
 /// [installHooks] attempts to install the low‑level syscall hooks.
 bool installHooks() {
-  final lib = loadCortexLibrary();
-  final fn = nativeInstallHooks.asFunction<Bool Function()>();
-  return fn();
+  return _nativeInstallHooks()();
 }
 
 /// [ruleCount] returns the number of I/O rules currently installed.
 int ruleCount() {
-  final lib = loadCortexLibrary();
-  final fn = nativeRuleCount.asFunction<Int32 Function()>();
-  return fn();
+  return _nativeRuleCount()();
 }
 
 /// [clearRules] removes all previously added rules.
 void clearRules() {
-  final lib = loadCortexLibrary();
-  final fn = nativeClearRules.asFunction<Void Function()>();
-  fn();
+  _nativeClearRules()();
 }
 
 /// [addRule] adds a single I/O redirection rule.
 void addRule(String from, String to, {int uid = -1, int flags = 0}) {
-  final lib = loadCortexLibrary();
-  final fn = nativeRule.asFunction<
-      void Function(Pointer<Utf8>, Pointer<Utf8>, Int32, Int32)>();
+  final fn = _nativeRule();
   final fromPtr = Utf8Pointer.fromString(from);
   final toPtr = Utf8Pointer.fromString(to);
   fn(fromPtr, toPtr, Int32(uid), Int32(flags));
