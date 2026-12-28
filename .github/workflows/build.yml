@@ -50,9 +50,16 @@ jobs:
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
 
-      # engine/api is a plain JVM module: the slot-allocator, rule-table and
-      # wire-contract tests run without the Android SDK, and they are the only
-      # tests that exercise the pure logic directly.
+      - name: Install SDK packages
+        run: |
+          SDKMANAGER=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | tail -1)
+          echo "using $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "ndk;${NDK_VERSION}"
+
+      # engine/api is a plain JVM module, but the root settings include the
+      # Android modules, so Gradle configures them too — the SDK must be present
+      # even though only :engine:api:test runs.
       - name: Run engine api tests
         run: gradle :engine:api:test --stacktrace
 
