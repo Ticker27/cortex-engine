@@ -11,6 +11,7 @@ import android.os.Process
 import com.cortex.engine.core.EngineLog
 import com.cortex.engine.core.apps.InstalledApp
 import com.cortex.engine.core.apps.PackageRepository
+import java.lang.reflect.Field
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
@@ -65,9 +66,7 @@ object GuestPackageManager {
             field.isAccessible = true
             // `mPM` is final. ART permits the write, but drop the flag first so
             // no release can turn it into an IllegalAccessException.
-            runCatching {
-                field.modifiers = field.modifiers and java.lang.reflect.Modifier.FINAL.inv()
-            }
+            clearFinalFlag(field)
             val real = field.get(pm) ?: run {
                 EngineLog.e(TAG, "IPackageManager field ${field.name} is null")
                 return false
@@ -100,9 +99,7 @@ object GuestPackageManager {
             val activityThread = Class.forName("android.app.ActivityThread")
             val cache = activityThread.getDeclaredField("sPackageManager")
             cache.isAccessible = true
-            runCatching {
-                cache.modifiers = cache.modifiers and java.lang.reflect.Modifier.FINAL.inv()
-            }
+            clearFinalFlag(cache)
             cache.set(null, proxy)
             EngineLog.i(TAG, "swapped ActivityThread.sPackageManager for guest index")
         }.onFailure { EngineLog.w(TAG, "static PM cache swap skipped: ${it.javaClass.simpleName}") }
@@ -115,6 +112,22 @@ object GuestPackageManager {
     fun forPackage(context: Context, packageName: String): PackageManager {
         install(context, packageName)
         return context.packageManager
+    }
+
+    /**
+     * Drops the FINAL flag on [field] through the reflective `Field.modifiers`
+     * field of `java.lang.reflect.Field` itself: the SDK stub exposes
+     * `Field.modifiers` as read-only, so a direct assignment does not compile.
+     * ART permits writing a final field with `isAccessible` set either way;
+     * this only keeps a future release from turning the write into an
+     * IllegalAccessException.
+     */
+    private fun clearFinalFlag(field: Field) {
+        runCatching {
+            val modifiers = Field::class.java.getDeclaredField("modifiers")
+            modifiers.isAccessible = true
+            modifiers.setInt(field, field.modifiers and java.lang.reflect.Modifier.FINAL.inv())
+        }.onFailure { EngineLog.w(TAG, "cannot clear final flag on ${field.name}: ${it.javaClass.simpleName}") }
     }
 
     private fun proxyFor(packageName: String, real: Any): Any =
@@ -313,7 +326,6 @@ object GuestPackageManager {
                 sourceDir = app.guestApkPath
                 publicSourceDir = app.guestApkPath
                 dataDir = app.guestDataDir
-                label = app.label
             }
     }
 }
