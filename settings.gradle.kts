@@ -11,15 +11,6 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
     }
-    // Single source for the shared version catalog. The test job runs with
-    // -PengineOnly=true and skips the Android modules below, so it never needs
-    // the Android SDK — but the catalog itself is always registered here,
-    // exactly once, so `alias(libs.plugins.*)` resolves in every module.
-    versionCatalogs {
-        create("libs") {
-            from(files("gradle/libs.versions.toml"))
-        }
-    }
 }
 
 rootProject.name = "cortex-engine"

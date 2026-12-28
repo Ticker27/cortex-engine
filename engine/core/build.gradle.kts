@@ -1,6 +1,6 @@
 plugins {
-    alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.android)
+    id("com.android.library") version "8.7.3"
+    id("org.jetbrains.kotlin.android") version "2.0.21"
 }
 
 android {
@@ -25,6 +25,6 @@ android {
 dependencies {
     api(project(":engine:api"))
     api(project(":engine:native"))
-    implementation(libs.androidx.core)
-    implementation(libs.androidx.annotation)
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.annotation:annotation:1.9.1")
 }

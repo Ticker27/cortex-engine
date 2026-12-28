@@ -1,10 +1,12 @@
 plugins {
-    // Declared here so the AGP classpath is resolved once for every module,
+    // Declared here so the plugin classpath is resolved once for every module,
     // including :samples:guest which applies the application plugin.
-    alias(libs.plugins.android.application) apply false
-    alias(libs.plugins.android.library) apply false
-    alias(libs.plugins.kotlin.android) apply false
-    alias(libs.plugins.kotlin.jvm) apply false
+    // Versions are pinned in gradle/libs.versions.toml; the host Gradle root
+    // reads the same values from its own gradle.properties.
+    id("com.android.application") version "8.7.3" apply false
+    id("com.android.library") version "8.7.3" apply false
+    id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+    id("org.jetbrains.kotlin.jvm") version "2.0.21" apply false
 }
 
 subprojects {
