@@ -23,10 +23,10 @@ object Native {
 
     init {
         available = try {
-            System.loadLibrary("cortex")
+            System.loadLibrary("engine")
             true
         } catch (t: UnsatisfiedLinkError) {
-            Log.w(TAG, "libcortex.so missing: native layer disabled", t)
+            Log.w(TAG, "libengine.so missing: native layer disabled", t)
             false
         }
     }

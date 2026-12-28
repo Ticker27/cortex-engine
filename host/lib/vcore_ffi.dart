@@ -4,10 +4,10 @@ import 'dart:ffi';
 import 'package:ffi/ffi.dart';
 
 /// Android shared-library filename produced by the CMake `cortex` target.
-const String _libraryName = 'libcortex.so';
+const String _libraryName = 'libengine.so';
 
 // ---------------------------------------------------------------------------
-// Exported C ABI functions from libcortex.so
+// Exported C ABI functions from libengine.so
 // ---------------------------------------------------------------------------
 
 // Native signatures use dart:ffi marker types. Dart signatures use the types

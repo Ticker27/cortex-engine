@@ -8,7 +8,7 @@ import com.cortex.engine.api.IoRuleTable
  * Rule store that mirrors into the native table.
  *
  * [IoRuleTable] is the single decision point: every rule added here is
- * mirrored into `libcortex.so` through JNI, so the syscall hooks enforce
+ * mirrored into `libengine.so` through JNI, so the syscall hooks enforce
  * exactly what [translate] reports. The Kotlin copy exists so the policy is
  * queryable (and testable) before the native library installs its hooks, and
  * so a failed JNI call cannot leave the engine blind — but the two sides can
