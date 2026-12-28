@@ -41,7 +41,7 @@ class IoRuleTableTest {
     @Test
     fun `deny rule reports denial and does not rewrite`() {
         val table = IoRuleTable()
-        table.add("/data/local/tmp", "/nowhere", flags = IIoPolicy.FLAG_DENY)
+        table.add("/data/local/tmp", "/nowhere", flags = IIoPolicy.FLAG_RECURSIVE or IIoPolicy.FLAG_DENY)
 
         assertTrue(table.isDenied("/data/local/tmp"))
         assertTrue(table.isDenied("/data/local/tmp/x"))
