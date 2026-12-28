@@ -8,7 +8,6 @@ import com.cortex.engine.api.IEngine
 import com.cortex.engine.api.IServiceRegistry
 import com.cortex.engine.api.ISlotAllocator
 import com.cortex.engine.api.IIoPolicy
-import com.cortex.engine.api.IHookRegistry
 import com.cortex.engine.api.InMemoryServiceRegistry
 import com.cortex.engine.api.SlotAllocator
 import com.cortex.engine.core.apps.GuestClassLoaders
@@ -57,7 +56,6 @@ object Engine : IEngine {
 
     val slots: ISlotAllocator get() = allocator
     val io: IIoPolicy by lazy { IoPolicyImpl() }
-    val hooks: IHookRegistry by lazy { HookRegistryImpl() }
 
     val context: Context
         get() = appContext ?: error("Engine.install() was never called")
@@ -143,7 +141,6 @@ object Engine : IEngine {
         allocator.reset()
         com.cortex.engine.core.activity.GuestApplication.reset()
         io.clear()
-        (hooks as? HookRegistryImpl)?.reset()
         PackageRepository.reset()
         GuestClassLoaders.reset()
     }
