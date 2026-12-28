@@ -1,0 +1,141 @@
+=== file
+re_artifacts/apk/libflutter.so: ELF shared object, 64-bit LSB arm64, for Android 22, built by NDK r26b (10909125), BuildID=67d6564b8d334123ab2f76cbe8615dc2688a7cf8, stripped
+=== sizes/hash
+10714752
+0baa710d6b7f7de2f8bcc05aa2950bab2989f3a4c95bc7f7bcc23ce84626ee52  re_artifacts/apk/libflutter.so
+=== header
+ELF Header:
+  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00
+  Class:                             ELF64
+  Data:                              2's complement, little endian
+  Version:                           1 (current)
+  OS/ABI:                            UNIX - System V
+  ABI Version:                       0
+  Type:                              DYN (Shared object file)
+  Machine:                           AArch64
+  Version:                           0x1
+  Entry point address:               0x0
+  Start of program headers:          64 (bytes into file)
+  Start of section headers:          10713024 (bytes into file)
+  Flags:                             0x0
+  Size of this header:               64 (bytes)
+  Size of program headers:           56 (bytes)
+  Number of program headers:         10
+  Size of section headers:           64 (bytes)
+  Number of section headers:         27
+  Section header string table index: 26
+=== sections
+There are 27 section headers, starting at offset 0xa377c0:
+
+Section Headers:
+  [Nr] Name              Type            Address          Off    Size   ES Flg Lk Inf Al
+  [ 0]                   NULL            0000000000000000 000000 000000 00      0   0  0
+  [ 1] .note.android.ident NOTE          0000000000000270 000270 000098 00   A  0   0  4
+  [ 2] .note.gnu.build-id NOTE           0000000000000308 000308 000024 00   A  0   0  4
+  [ 3] .dynsym           DYNSYM          0000000000000330 000330 002fe8 18   A  8   1  8
+  [ 4] .gnu.version      VERSYM          0000000000003318 003318 0003fe 02   A  3   0  2
+  [ 5] .gnu.version_r    VERNEED         0000000000003718 003718 000060 00   A  8   3  4
+  [ 6] .gnu.hash         GNU_HASH        0000000000003778 003778 000174 00   A  3   0  8
+  [ 7] .hash             HASH            00000000000038ec 0038ec 001000 04   A  3   0  4
+  [ 8] .dynstr           STRTAB          00000000000048ec 0048ec 001eaf 00   A  0   0  1
+  [ 9] .rela.dyn         RELA            00000000000067a0 0067a0 0e3e20 18   A  3   0  8
+  [10] .rela.plt         RELA            00000000000ea5c0 0ea5c0 002130 18  AI  3  21  8
+  [11] .rodata           PROGBITS        00000000000ec700 0ec700 1eda04 00 AMS  0   0 128
+  [12] .eh_frame_hdr     PROGBITS        00000000002da104 2da104 050bec 00   A  0   0  4
+  [13] .eh_frame         PROGBITS        000000000032acf0 32acf0 102964 00   A  0   0  8
+  [14] .text             PROGBITS        000000000043d680 42d680 5a1688 00  AX  0   0 64
+  [15] .plt              PROGBITS        00000000009ded10 9ced10 001640 00  AX  0   0 16
+  [16] .data.rel.ro      PROGBITS        00000000009f0350 9d0350 0612d0 00  WA  0   0  8
+  [17] .fini_array       FINI_ARRAY      0000000000a51620 a31620 000010 00  WA  0   0  8
+  [18] .init_array       INIT_ARRAY      0000000000a51630 a31630 000ac0 00  WA  0   0  8
+  [19] .dynamic          DYNAMIC         0000000000a520f0 a320f0 000210 10  WA  8   0  8
+  [20] .got              PROGBITS        0000000000a52300 a32300 000438 00  WA  0   0  8
+  [21] .got.plt          PROGBITS        0000000000a52738 a32738 000b28 00  WA  0   0  8
+  [22] .relro_padding    NOBITS          0000000000a53260 a33260 000da0 00  WA  0   0  1
+  [23] .data             PROGBITS        0000000000a63260 a33260 004388 00  WA  0   0  8
+  [24] .bss              NOBITS          0000000000a675f0 a375e8 00c808 00  WA  0   0 16
+  [25] .comment          PROGBITS        0000000000000000 a375e8 0000d3 01  MS  0   0  1
+  [26] .shstrtab         STRTAB          0000000000000000 a376bb 000101 00      0   0  1
+Key to Flags:
+  W (write), A (alloc), X (execute), M (merge), S (strings), I (info),
+  L (link order), O (extra OS processing required), G (group), T (TLS),
+  C (compressed), x (unknown), o (OS specific), E (exclude),
+  R (retain), y (purecode), p (processor specific)
+=== program headers
+
+Elf file type is DYN (Shared object file)
+Entry point 0x0
+There are 10 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  PHDR           0x000040 0x0000000000000040 0x0000000000000040 0x000230 0x000230 R   0x8
+  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x42d654 0x42d654 R   0x10000
+  LOAD           0x42d680 0x000000000043d680 0x000000000043d680 0x5a2cd0 0x5a2cd0 R E 0x10000
+  LOAD           0x9d0350 0x00000000009f0350 0x00000000009f0350 0x062f10 0x063cb0 RW  0x10000
+  LOAD           0xa33260 0x0000000000a63260 0x0000000000a63260 0x004388 0x010b98 RW  0x10000
+  DYNAMIC        0xa320f0 0x0000000000a520f0 0x0000000000a520f0 0x000210 0x000210 RW  0x8
+  GNU_RELRO      0x9d0350 0x00000000009f0350 0x00000000009f0350 0x062f10 0x063cb0 R   0x1
+  GNU_EH_FRAME   0x2da104 0x00000000002da104 0x00000000002da104 0x050bec 0x050bec R   0x4
+  GNU_STACK      0x000000 0x0000000000000000 0x0000000000000000 0x000000 0x000000 RW  0x0
+  NOTE           0x000270 0x0000000000000270 0x0000000000000270 0x0000bc 0x0000bc R   0x4
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     
+   01     .note.android.ident .note.gnu.build-id .dynsym .gnu.version .gnu.version_r .gnu.hash .hash .dynstr .rela.dyn .rela.plt .rodata .eh_frame_hdr .eh_frame 
+   02     .text .plt 
+   03     .data.rel.ro .fini_array .init_array .dynamic .got .got.plt .relro_padding 
+   04     .data .bss 
+   05     .dynamic 
+   06     .data.rel.ro .fini_array .init_array .dynamic .got .got.plt .relro_padding 
+   07     .eh_frame_hdr 
+   08     
+   09     .note.android.ident .note.gnu.build-id 
+   None   .comment .shstrtab 
+=== dynamic
+Dynamic section at offset 0xa320f0 contains 33 entries:
+  Tag                Type           Name/Value
+  0x0000000000000001 (NEEDED)       Shared library: [libc.so]
+  0x0000000000000001 (NEEDED)       Shared library: [libdl.so]
+  0x0000000000000001 (NEEDED)       Shared library: [libm.so]
+  0x0000000000000001 (NEEDED)       Shared library: [libandroid.so]
+  0x0000000000000001 (NEEDED)       Shared library: [libEGL.so]
+  0x0000000000000001 (NEEDED)       Shared library: [libGLESv2.so]
+  0x0000000000000001 (NEEDED)       Shared library: [liblog.so]
+  0x0000000000000001 (NEEDED)       Shared library: [libjnigraphics.so]
+  0x000000000000000e (SONAME)       Library soname: [libflutter.so]
+  0x000000000000001e (FLAGS)        BIND_NOW 
+  0x000000006ffffffb (FLAGS_1)      NOW 
+  0x0000000000000007 (RELA)         0x67a0
+  0x0000000000000008 (RELASZ)       933408 (bytes)
+  0x0000000000000009 (RELAENT)      24 (bytes)
+  0x000000006ffffff9 (RELACOUNT)    38757
+  0x0000000000000017 (JMPREL)       0xea5c0
+  0x0000000000000002 (PLTRELSZ)     8496 (bytes)
+  0x0000000000000003 (PLTGOT)       0xa52738
+  0x0000000000000014 (PLTREL)       RELA
+  0x0000000000000006 (SYMTAB)       0x330
+  0x000000000000000b (SYMENT)       24 (bytes)
+  0x0000000000000005 (STRTAB)       0x48ec
+  0x000000000000000a (STRSZ)        7855 (bytes)
+  0x000000006ffffef5 (GNU_HASH)     0x3778
+  0x0000000000000004 (HASH)         0x38ec
+  0x0000000000000019 (INIT_ARRAY)   0xa51630
+  0x000000000000001b (INIT_ARRAYSZ) 2752 (bytes)
+  0x000000000000001a (FINI_ARRAY)   0xa51620
+  0x000000000000001c (FINI_ARRAYSZ) 16 (bytes)
+  0x000000006ffffff0 (VERSYM)       0x3318
+  0x000000006ffffffe (VERNEED)      0x3718
+  0x000000006fffffff (VERNEEDNUM)   3
+  0x0000000000000000 (NULL)         0x0
+=== notes
+Displaying notes found in: .note.android.ident
+  Owner                Data size 	Description
+  Android              0x00000084	NT_ANDROID_TYPE_IDENT
+   description data: 16 00 00 00 72 32 36 62 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 31 30 39 30 39 31 32 35 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+
+Displaying notes found in: .note.gnu.build-id
+  Owner                Data size 	Description
+  GNU                  0x00000014	NT_GNU_BUILD_ID (unique build ID bitstring)
+    Build ID: 67d6564b8d334123ab2f76cbe8615dc2688a7cf8

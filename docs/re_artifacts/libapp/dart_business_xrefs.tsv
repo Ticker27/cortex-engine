@@ -1,0 +1,25 @@
+pp_offset	string	owner	asm_file	insn_addr	insn_pair	confidence	note
+0xe460	"([0-9a-f]+)-([0-9a-f]+)\\s+(\\S+)\\s+([0-9a-f]+)\\s+(\\w+):([0-9a-f]+)\\s+(\\d+)\\s+(.*)"	kkg__ioa::_anon_closure_37fe90	kkg.dart	0x37ff60	add x16, x27, #0xe, lsl #12; ldr x16, [x16, #0x460]	กลาง (PP+xref โดยตรง; ยังไม่ทราบบทบาท)	proc maps-like regex (role unconfirmed)
+0x13918	"d0166552cf5886ffc1fcadeffd892870dd077f45d50cccfed5e4b7"	Jkg__zpa::_anon_closure_2f52bc	Jkg.dart	0x2f6648	add x1, x27, #0x13, lsl #12; ldr x1, [x1, #0x918]	กลาง (PP+xref โดยตรง; ยังไม่ทราบบทบาท)	long hex constant (role unconfirmed)
+0x13920	"b8621122bc62a9d0b68bdac18ee7491b"	Jkg__zpa::_anon_closure_2f52bc	Jkg.dart	0x2f6654	add x1, x27, #0x13, lsl #12; ldr x1, [x1, #0x920]	กลาง (PP+xref โดยตรง; ยังไม่ทราบบทบาท)	hex constant (role unconfirmed)
+0x139b0	"profile_image"	Dkg__mpa::_anon_closure_2e854c	Dkg.dart	0x2e8c78	add x0, x27, #0x13, lsl #12; ldr x0, [x0, #0x9b0]	สูง (PP+xref โดยตรง)	profile_image field/key
+0x139b0	"profile_image"	Kkg__Bpa::_anon_closure_2f7aac	Kkg.dart	0x2f84c4	add x0, x27, #0x13, lsl #12; ldr x0, [x0, #0x9b0]	สูง (PP+xref โดยตรง)	profile_image field/key
+0x139d8	"https://rest.snakeseller.com/api/request/"	Kkg__Bpa::_anon_closure_2f8998	Kkg.dart	0x2f8a64	add x16, x27, #0x13, lsl #12; ldr x16, [x16, #0x9d8]	สูง (PP+xref โดยตรง; upload flow สอดคล้องกับ multipart strings)	upload API base URL
+0x139e0	"\?action=upload_profile_image"	Kkg__Bpa::_anon_closure_2f8998	Kkg.dart	0x2f8a74	add x16, x27, #0x13, lsl #12; ldr x16, [x16, #0x9e0]	สูง (PP+xref โดยตรง; upload flow สอดคล้องกับ multipart strings)	upload_profile_image action
+0x139f8	"success"	Kkg__Bpa::_anon_closure_533110	Kkg.dart	0x533148	add x16, x27, #0x13, lsl #12; ldr x16, [x16, #0x9f8]	สูง (PP+xref โดยตรง)	success response string
+0x13a90	"post"	Kkg__Bpa::_anon_closure_2f8998	Kkg.dart	0x2fc300	add x2, x27, #0x13, lsl #12; ldr x2, [x2, #0xa90]	สูง (PP+xref โดยตรง)	HTTP method post
+0x13cd8	"^[\\w-\\.]+@([\\w-]+\\.)+[\\w-]{2,4}$"	Fkg__spa::_anon_closure_2ee4bc	Fkg.dart	0x2efb74	add x16, x27, #0x13, lsl #12; ldr x16, [x16, #0xcd8]	สูง (PP+xref โดยตรง)	email regex
+0x17790	"https://www.snakeengine.com/topup/"	Wkg__Ypa::_anon_closure_327b40	Wkg.dart	0x327b6c	add x16, x27, #0x17, lsl #12; ldr x16, [x16, #0x790]	สูง (PP+xref โดยตรง)	top-up URL
+0x178b0	"https://apkpure.com/search\?q="	Vkg__Wpa::_anon_closure_325c54	Vkg.dart	0x325ce8	add x16, x27, #0x17, lsl #12; ldr x16, [x16, #0x8b0]	สูง (PP+xref โดยตรง)	APKPure search URL
+0x178b8	"https://play.google.com/store/apps/details\?id="	Vkg__Wpa::_anon_closure_325c54	Vkg.dart	0x325d20	add x16, x27, #0x17, lsl #12; ldr x16, [x16, #0x8b8]	สูง (PP+xref โดยตรง)	Google Play details URL
+0x17ba8	"No token available"	Ikg_xpa::_anon_closure_2ce534	Ikg.dart	0x2d6f74	add x1, x27, #0x17, lsl #12; ldr x1, [x1, #0xba8]	สูง (PP+xref โดยตรง)	no token message
+0x17bc0	"Tap the eye icon above to show the token"	Ikg_xpa::_anon_closure_2ce534	Ikg.dart	0x2d7154	add x0, x27, #0x17, lsl #12; ldr x0, [x0, #0xbc0]	สูง (PP+xref โดยตรง)	token visibility hint
+0x17c88	"https://flagsapi.com/"	Wkg__Ypa::_anon_closure_32895c	Wkg.dart	0x32a120	add x16, x27, #0x17, lsl #12; ldr x16, [x16, #0xc88]	สูง (PP+xref โดยตรง)	flag CDN base URL
+0x17c88	"https://flagsapi.com/"	Xkg__bqa::_anon_closure_32e498	Xkg.dart	0x32e708	add x16, x27, #0x17, lsl #12; ldr x16, [x16, #0xc88]	สูง (PP+xref โดยตรง)	flag CDN base URL
+0x17c90	"/flat/64.png\?r=0"	Wkg__Ypa::_anon_closure_32895c	Wkg.dart	0x32a14c	add x16, x27, #0x17, lsl #12; ldr x16, [x16, #0xc90]	สูง (PP+xref โดยตรง)	flag image path
+0x17c90	"/flat/64.png\?r=0"	Xkg__bqa::_anon_closure_32e498	Xkg.dart	0x32e72c	add x16, x27, #0x17, lsl #12; ldr x16, [x16, #0xc90]	สูง (PP+xref โดยตรง)	flag image path
+0x17d78	"https://discord.com/invite/"	Xkg__bqa::_anon_closure_32c0b4	Xkg.dart	0x32c108	add x16, x27, #0x17, lsl #12; ldr x16, [x16, #0xd78]	สูง (PP+xref โดยตรง)	Discord invite prefix
+0x17d80	"https://t.me/"	Xkg__bqa::_anon_closure_32c150	Xkg.dart	0x32c1a4	add x16, x27, #0x17, lsl #12; ldr x16, [x16, #0xd80]	สูง (PP+xref โดยตรง)	Telegram prefix
+0x17d88	"https://wa.me/"	Xkg__bqa::_anon_closure_32c1ec	Xkg.dart	0x32c240	add x16, x27, #0x17, lsl #12; ldr x16, [x16, #0xd88]	สูง (PP+xref โดยตรง)	WhatsApp prefix
+0x17d90	"https://www.facebook.com/"	Xkg__bqa::_anon_closure_32c288	Xkg.dart	0x32c2dc	add x16, x27, #0x17, lsl #12; ldr x16, [x16, #0xd90]	สูง (PP+xref โดยตรง)	Facebook prefix
+0x17e30	"user_country"	Xkg__bqa::_anon_closure_535770	Xkg.dart	0x5357bc	add x16, x27, #0x17, lsl #12; ldr x16, [x16, #0xe30]	สูง (PP+xref โดยตรง)	user_country setting key

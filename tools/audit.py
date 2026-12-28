@@ -537,13 +537,20 @@ def audit_naming() -> None:
     """
     The reference build and this engine must not share a name. Anything that
     reintroduces it is a copy/paste slip, not a feature.
+
+    `docs/re_artifacts/` is exempt: it holds the reverse-engineering reports
+    of the reference build itself, which legitimately name the subject under
+    analysis. The rule targets engine/host code, not the analysis documents.
     """
     forbidden = "sn" + "ake"
+    exempt = "docs/re_artifacts"
     for path in all_kotlin_files():
         if forbidden in read(path).lower():
             problems.append(f"{rel(path)} mentions the reference project name")
     for dirpath, _, files in os.walk(ROOT):
         if ".git" in dirpath or "/build/" in dirpath or ".cache" in dirpath:
+            continue
+        if exempt in dirpath.replace(os.sep, "/"):
             continue
         for name in files:
             if name.endswith((".png", ".jar", ".jks")):
