@@ -18,13 +18,12 @@ void vcore_add_io_rule(const char* from, const char* to, int uid, int flags) {
 
 const char* vcore_translate_path(const char* path) {
     if (path == nullptr) return nullptr;
-    std::string out = cortex::io::translate(path, static_cast<int>(getuid()));
+    const std::string out = cortex::io::translate(path, static_cast<int>(getuid()));
     // Return a newly allocated string; caller must free().
     char* result = static_cast<char*>(malloc(out.size() + 1));
-    if (result) {
-        memcpy(result, out.c_str(), out.size());
-        result[out.size()] = '\0';
-    }
+    if (result == nullptr) return nullptr;
+    memcpy(result, out.c_str(), out.size());
+    result[out.size()] = '\0';
     return result;
 }
 
@@ -37,11 +36,16 @@ void vcore_clear_io_rules() {
 }
 
 bool vcore_install_syscall_hooks() {
-    // The hook implementations live in syscall_hooks.cpp, shared with the JNI
-    // bridge. The previous copy of this function referenced hook_* symbols that
-    // only existed inside jni_bridge.cpp's anonymous namespace and called
-    // installInline with the wrong arity — a native build break.
     return cortex::syscall::installAll();
 }
 
-} // extern "C"
+int vcore_hook_count() {
+    return cortex::syscall::installedCount();
+}
+
+bool vcore_is_managed_path(const char* path) {
+    if (path == nullptr) return false;
+    return cortex::io::isManaged(path, static_cast<int>(getuid()));
+}
+
+}  // extern "C"
