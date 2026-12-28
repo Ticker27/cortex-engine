@@ -46,7 +46,9 @@ object ProxyBridge {
             // free the slot immediately instead of holding it until a stop.
             val slotId = intent?.getIntExtra(EXTRA_SLOT_ID, -1) ?: -1
             if (slotId >= 0) {
-                com.cortex.engine.core.client.SlotManagerClient.releaseAsync(activity, slotId)
+                com.cortex.engine.core.client.SlotManagerClient.releaseAsync(
+                    activity, slotId, Engine.clientConfig?.slotToken ?: 0L,
+                )
             }
             // Keep the user informed instead of showing a blank stub window.
             activity.finish()
@@ -84,7 +86,9 @@ object ProxyBridge {
         val slotId = activity.intent?.getIntExtra(EXTRA_SLOT_ID, -1) ?: -1
         Log.i(TAG, "guest activity destroyed, releasing slot $slotId")
         if (slotId >= 0) {
-            com.cortex.engine.core.client.SlotManagerClient.releaseAsync(activity, slotId)
+            com.cortex.engine.core.client.SlotManagerClient.releaseAsync(
+                activity, slotId, Engine.clientConfig?.slotToken ?: 0L,
+            )
         }
     }
 

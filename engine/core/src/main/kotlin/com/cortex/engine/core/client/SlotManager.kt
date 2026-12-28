@@ -23,6 +23,10 @@ import java.util.concurrent.TimeUnit
  * tear the guest down. Every process talks to the authority through
  * [SlotManagerBinder], never through its own private copy of the pool — two
  * processes with separate allocators is exactly how a slot gets double-booked.
+ *
+ * The wire contract is [EngineContract]: `acquire` mints a bearer token, and
+ * `release`/`stop` must present it. A process that merely knows a slot's numeric
+ * id cannot free or kill a slot it does not own.
  */
 
 /** One slot as the control plane sees it. */
@@ -36,7 +40,7 @@ data class SlotState(
 
 /** Outcome of an acquire attempt, mirroring [com.cortex.engine.api.SlotResult]. */
 sealed interface AcquireOutcome {
-    data class Acquired(val slot: SlotState) : AcquireOutcome
+    data class Acquired(val slot: SlotState, val token: Long) : AcquireOutcome
     data object Busy : AcquireOutcome
     data object Invalid : AcquireOutcome
 }
@@ -64,14 +68,18 @@ class SlotManagerBinder : android.os.Binder() {
     private fun acquire(data: Parcel, reply: Parcel?): Boolean {
         val packageName = data.readString() ?: ""
         val requested = data.readInt()
+        // 0 = mint a fresh token; any other value means re-entrant acquire.
+        // The token is consumed from the parcel either way — the wire layout
+        // is fixed by EngineContract.
+        data.readLong()
 
         val result: AcquireOutcome = when {
             requested == -1 -> when (val r = Engine.slots.acquire(packageName)) {
-                is com.cortex.engine.api.SlotResult.Acquired -> AcquireOutcome.Acquired(slotState(r.slot))
+                is com.cortex.engine.api.SlotResult.Acquired -> AcquireOutcome.Acquired(slotState(r.slot), r.slot.token)
                 com.cortex.engine.api.SlotResult.NoFreeSlot -> AcquireOutcome.Busy
             }
             requested in 0 until Engine.SLOT_COUNT -> when (val r = Engine.slots.acquire(packageName, requested)) {
-                is com.cortex.engine.api.SlotResult.Acquired -> AcquireOutcome.Acquired(slotState(r.slot))
+                is com.cortex.engine.api.SlotResult.Acquired -> AcquireOutcome.Acquired(slotState(r.slot), r.slot.token)
                 com.cortex.engine.api.SlotResult.NoFreeSlot -> AcquireOutcome.Busy
             }
             else -> AcquireOutcome.Invalid
@@ -83,6 +91,9 @@ class SlotManagerBinder : android.os.Binder() {
             reply?.writeInt(result.slot.id)
             reply?.writeString(result.slot.packageName)
             reply?.writeLong(result.slot.generation)
+            // Token follows: release/stop require it, and the caller needs it
+            // before the first guest activity is destroyed.
+            reply?.writeLong(result.token)
         }
         EngineLog.i(TAG, "acquire $packageName (requested=$requested) -> $result")
         return true
@@ -90,13 +101,14 @@ class SlotManagerBinder : android.os.Binder() {
 
     private fun release(data: Parcel, reply: Parcel?): Boolean {
         val slotId = data.readInt()
+        val token = data.readLong()
         if (slotId !in 0 until Engine.SLOT_COUNT) {
             reply?.writeInt(EngineContract.RESULT_SLOT_INVALID)
             return true
         }
-        Engine.slots.release(slotId)
-        EngineLog.i(TAG, "released slot $slotId")
-        reply?.writeInt(EngineContract.RESULT_OK)
+        val ok = Engine.slots.release(slotId, token)
+        EngineLog.i(TAG, "released slot $slotId ok=$ok")
+        reply?.writeInt(if (ok) EngineContract.RESULT_OK else EngineContract.RESULT_SLOT_NOT_OWNER)
         return true
     }
 
@@ -107,14 +119,15 @@ class SlotManagerBinder : android.os.Binder() {
      */
     private fun stop(data: Parcel, reply: Parcel?): Boolean {
         val slotId = data.readInt()
+        val token = data.readLong()
         if (slotId !in 0 until Engine.SLOT_COUNT) {
             reply?.writeInt(EngineContract.RESULT_SLOT_INVALID)
             return true
         }
-        Engine.slots.release(slotId)
-        notifySlotStop(slotId)
-        EngineLog.i(TAG, "stopped slot $slotId")
-        reply?.writeInt(EngineContract.RESULT_OK)
+        val ok = Engine.slots.release(slotId, token)
+        if (ok) notifySlotStop(slotId)
+        EngineLog.i(TAG, "stopped slot $slotId ok=$ok")
+        reply?.writeInt(if (ok) EngineContract.RESULT_OK else EngineContract.RESULT_SLOT_NOT_OWNER)
         return true
     }
 
@@ -183,19 +196,19 @@ object SlotManagerClient {
 
     /**
      * Binds (once) and waits up to [timeoutMs] for the connection. Returns the
-     * binder, or null when the engine process is not reachable — callers treat
-     * that as "cannot launch", never as "launch anyway".
+     * binder, or null when the service is unreachable.
      */
-    fun awaitBound(context: Context, timeoutMs: Long = 3_000L): IBinder? {
+    fun awaitBound(context: Context, timeoutMs: Long = 5000): IBinder? {
         val conn = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName, service: IBinder) {
                 synchronized(lock) {
-                    if (connection === this) {
-                        binder = service
-                        latch?.countDown()
-                    }
+                    binder = service
+                    binding = false
+                    connection = null
+                    latch?.countDown()
+                    latch = null
                 }
-                EngineLog.i(TAG, "connected to engine control service")
+                EngineLog.i(TAG, "engine control service connected")
             }
 
             override fun onServiceDisconnected(name: ComponentName) {
@@ -276,10 +289,12 @@ object SlotManagerClient {
         return transact(binder, SlotManagerBinder.CODE_ACQUIRE, {
             writeString(packageName)
             writeInt(slotId)
+            writeLong(0L)
         }) { reply ->
             when (val code = reply.readInt()) {
                 EngineContract.RESULT_OK -> AcquireOutcome.Acquired(
                     SlotState(reply.readInt(), reply.readString(), reply.readLong()),
+                    reply.readLong(),
                 )
                 EngineContract.RESULT_SLOT_BUSY -> AcquireOutcome.Busy
                 else -> AcquireOutcome.Invalid
@@ -287,18 +302,22 @@ object SlotManagerClient {
         } ?: AcquireOutcome.Invalid
     }
 
-    fun release(context: Context, slotId: Int): Int {
+    fun release(context: Context, slotId: Int, token: Long): Int {
         val binder = awaitBound(context) ?: return EngineContract.RESULT_SLOT_INVALID
-        return transact(binder, SlotManagerBinder.CODE_RELEASE, { writeInt(slotId) }) {
-            reply -> reply.readInt()
-        } ?: EngineContract.RESULT_SLOT_INVALID
+        return transact(binder, SlotManagerBinder.CODE_RELEASE, {
+            writeInt(slotId)
+            writeLong(token)
+        }) { reply -> reply.readInt() }
+            ?: EngineContract.RESULT_SLOT_INVALID
     }
 
-    fun stop(context: Context, slotId: Int): Int {
+    fun stop(context: Context, slotId: Int, token: Long): Int {
         val binder = awaitBound(context) ?: return EngineContract.RESULT_SLOT_INVALID
-        return transact(binder, SlotManagerBinder.CODE_STOP, { writeInt(slotId) }) {
-            reply -> reply.readInt()
-        } ?: EngineContract.RESULT_SLOT_INVALID
+        return transact(binder, SlotManagerBinder.CODE_STOP, {
+            writeInt(slotId)
+            writeLong(token)
+        }) { reply -> reply.readInt() }
+            ?: EngineContract.RESULT_SLOT_INVALID
     }
 
     fun list(context: Context): List<SlotState> {
@@ -315,9 +334,9 @@ object SlotManagerClient {
      * Fire-and-forget release for the slot process: the destroy path must never
      * block the main thread on a binder handshake.
      */
-    fun releaseAsync(context: Context, slotId: Int) {
+    fun releaseAsync(context: Context, slotId: Int, token: Long) {
         Thread {
-            val code = release(context.applicationContext, slotId)
+            val code = release(context.applicationContext, slotId, token)
             EngineLog.i(TAG, "async release slot $slotId -> $code")
         }.start()
     }

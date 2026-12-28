@@ -140,6 +140,7 @@ object GuestApplication {
             apkPath = config.sourceDir,
             packageName = config.packageName,
             dataDir = config.guestDataDir,
+            guestApkPath = config.guestApkPath,
         )
 
         // Make the framework see the guest object.

@@ -35,7 +35,13 @@ object GuestContext {
 
     private val resourceCache = ConcurrentHashMap<String, Resources>()
 
-    fun wrap(activity: Activity, apkPath: String, packageName: String, dataDir: String): Boolean {
+    fun wrap(
+        activity: Activity,
+        apkPath: String,
+        packageName: String,
+        dataDir: String,
+        guestApkPath: String = "",
+    ): Boolean {
         if (apkPath.isEmpty()) {
             EngineLog.w(TAG, "no apk path, keeping host context")
             return false
@@ -57,6 +63,7 @@ object GuestContext {
             guestResources = resources,
             guestLoader = loader ?: activity.classLoader,
             guestDataDir = dataDir,
+            guestApkPath = guestApkPath,
             guestApplication = null,
         )
 
@@ -74,6 +81,7 @@ object GuestContext {
         apkPath: String,
         packageName: String,
         dataDir: String,
+        guestApkPath: String = "",
     ): Boolean {
         if (apkPath.isEmpty()) {
             EngineLog.w(TAG, "no apk path, keeping host context for application")
@@ -96,6 +104,7 @@ object GuestContext {
             guestResources = resources,
             guestLoader = loader ?: application.classLoader,
             guestDataDir = dataDir,
+            guestApkPath = guestApkPath,
             guestApplication = application,
         )
 
@@ -108,6 +117,7 @@ object GuestContext {
         guestResources: Resources,
         guestLoader: ClassLoader,
         guestDataDir: String,
+        guestApkPath: String,
         guestApplication: Application?,
     ): GuestContextWrapper = GuestContextWrapper(
         base = base,
@@ -115,6 +125,7 @@ object GuestContext {
         guestResources = guestResources,
         guestLoader = guestLoader,
         guestDataDir = guestDataDir,
+        guestApkPath = guestApkPath,
         guestApplication = guestApplication,
     )
 
@@ -220,13 +231,18 @@ private class GuestContextWrapper(
     private val guestResources: Resources,
     private val guestLoader: ClassLoader,
     private val guestDataDir: String,
+    private val guestApkPath: String,
     private val guestApplication: Application? = null,
 ) : ContextWrapper(base) {
 
     private val guestAppInfo: ApplicationInfo by lazy {
         ApplicationInfo().apply {
             packageName = guestPackage
-            sourceDir = guestDataDir
+            // The guest sees the virtual APK path; the IO policy maps it onto
+            // the real file. Using the data dir here would leak the host tree
+            // into the guest's view of its own installation.
+            sourceDir = guestApkPath
+            publicSourceDir = guestApkPath
             dataDir = guestDataDir
         }
     }

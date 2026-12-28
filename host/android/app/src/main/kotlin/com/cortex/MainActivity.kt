@@ -25,6 +25,12 @@ class MainActivity : FlutterActivity() {
     private val channelName = "cortex/engine"
     private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
 
+    /**
+     * Slot tokens minted by acquire, kept so `stop` can present the bearer
+     * token the control plane requires. Cleared when the slot is stopped.
+     */
+    private val slotTokens = java.util.concurrent.ConcurrentHashMap<Int, Long>()
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
@@ -77,6 +83,7 @@ class MainActivity : FlutterActivity() {
                         } else {
                             background(result) {
                                 val res = GuestLauncher.launch(this, slot, app)
+                                res.token?.let { slotTokens[slot] = it }
                                 resultPayload(res.started, app.packageName, res.reason)
                             }
                         }
@@ -86,6 +93,7 @@ class MainActivity : FlutterActivity() {
                         val slot = call.argument<Int>("slot") ?: 0
                         background(result) {
                             val res = GuestLauncher.launchProbe(this, slot)
+                            res.token?.let { slotTokens[slot] = it }
                             resultPayload(res.started, "probe", res.reason)
                         }
                     }
@@ -96,7 +104,8 @@ class MainActivity : FlutterActivity() {
                             result.error("BAD_ARGS", "slot is required", null)
                         } else {
                             background(result) {
-                                val code = com.cortex.engine.core.client.SlotManagerClient.stop(this, slot)
+                                val token = slotTokens.remove(slot) ?: 0L
+                                val code = com.cortex.engine.core.client.SlotManagerClient.stop(this, slot, token)
                                 resultPayload(code == com.cortex.engine.api.EngineContract.RESULT_OK, null, "code=$code")
                             }
                         }

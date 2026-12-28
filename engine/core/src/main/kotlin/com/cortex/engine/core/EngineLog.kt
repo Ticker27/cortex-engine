@@ -26,7 +26,10 @@ object EngineLog {
     private var sink: File? = null
 
     fun install(context: Context) {
-        val dir = File(context.filesDir, "virtual/logs").apply { mkdirs() }
+        // Lives outside `files/virtual/`: RootLayout.migrate() deletes that tree
+        // on every boot, and the log used to be written there — the file died the
+        // moment it was created.
+        val dir = File(context.filesDir, "engine/logs").apply { mkdirs() }
         sink = File(dir, "engine.log")
     }
 

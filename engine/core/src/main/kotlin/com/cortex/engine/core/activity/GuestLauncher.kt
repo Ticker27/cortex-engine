@@ -119,7 +119,12 @@ object GuestLauncher {
     private const val TAG = "Cortex.Launcher"
     private const val STUB_PACKAGE = "com.cortex.engine.stub"
 
-    data class LaunchResult(val started: Boolean, val reason: String? = null)
+    data class LaunchResult(
+        val started: Boolean,
+        val reason: String? = null,
+        /** Bearer token minted by acquire; the caller must present it to stop. */
+        val token: Long = 0L,
+    )
 
     fun stubClassFor(slotId: Int): String = "$STUB_PACKAGE.ProxyActivity\$P$slotId"
 
@@ -136,18 +141,20 @@ object GuestLauncher {
     fun launch(context: Context, slotId: Int, app: InstalledApp, activityClass: String): LaunchResult {
         // B5b: the engine's slot manager is the single authority — never
         // launch into a slot that was not acquired through it.
-        val slot = when (val outcome =
+        val acquired = when (val outcome =
             com.cortex.engine.core.client.SlotManagerClient.acquire(context, app.packageName, slotId)) {
-            is com.cortex.engine.core.client.AcquireOutcome.Acquired -> outcome.slot
+            is com.cortex.engine.core.client.AcquireOutcome.Acquired -> outcome
             com.cortex.engine.core.client.AcquireOutcome.Busy ->
                 return LaunchResult(false, "slot $slotId busy (${app.packageName})")
             com.cortex.engine.core.client.AcquireOutcome.Invalid ->
                 return LaunchResult(false, "slot manager unreachable")
         }
+        val slot = acquired.slot
+        val token = acquired.token
         val slotId = slot.id
 
-        if (!attach(context, slotId, app)) {
-            com.cortex.engine.core.client.SlotManagerClient.release(context, slotId)
+        if (!attach(context, slotId, app, token)) {
+            com.cortex.engine.core.client.SlotManagerClient.release(context, slotId, token)
             return LaunchResult(false, "attach failed for ${app.packageName}")
         }
 
@@ -164,10 +171,10 @@ object GuestLauncher {
 
         return try {
             context.startActivity(intent)
-            LaunchResult(true)
+            LaunchResult(true, token = token)
         } catch (t: Throwable) {
             EngineLog.e(TAG, "startActivity failed", t)
-            com.cortex.engine.core.client.SlotManagerClient.release(context, slotId)
+            com.cortex.engine.core.client.SlotManagerClient.release(context, slotId, token)
             LaunchResult(false, t.message)
         }
     }
@@ -178,7 +185,7 @@ object GuestLauncher {
      * A ContentProvider call creates the process if it is not alive, which is the
      * only way to hand over state before the first activity exists.
      */
-    fun attach(context: Context, slotId: Int, app: InstalledApp): Boolean {
+    fun attach(context: Context, slotId: Int, app: InstalledApp, slotToken: Long): Boolean {
         val config = ClientConfig(
             packageName = app.packageName,
             processName = ":p$slotId",
@@ -191,6 +198,7 @@ object GuestLauncher {
             nativeLibDir = app.libDir,
             guestApkPath = app.guestApkPath,
             guestDataDir = app.guestDataDir,
+            slotToken = slotToken,
         )
 
         val bundle = EngineBundles.bundleOf(EngineContract.KEY_CLIENT_CONFIG to config)
@@ -222,14 +230,16 @@ object GuestLauncher {
 
         // The probe occupies a slot like any other guest: the control plane
         // stays the single authority even on the diagnostic path.
-        val slot = when (val outcome =
+        val acquired = when (val outcome =
             com.cortex.engine.core.client.SlotManagerClient.acquire(context, probe.packageName, slotId)) {
-            is com.cortex.engine.core.client.AcquireOutcome.Acquired -> outcome.slot
+            is com.cortex.engine.core.client.AcquireOutcome.Acquired -> outcome
             com.cortex.engine.core.client.AcquireOutcome.Busy ->
                 return LaunchResult(false, "slot $slotId busy (probe)")
             com.cortex.engine.core.client.AcquireOutcome.Invalid ->
                 return LaunchResult(false, "slot manager unreachable")
         }
+        val slot = acquired.slot
+        val token = acquired.token
         val slotId = slot.id
 
         val intent = Intent().apply {
@@ -241,9 +251,9 @@ object GuestLauncher {
         }
         return try {
             context.startActivity(intent)
-            LaunchResult(true)
+            LaunchResult(true, token = token)
         } catch (t: Throwable) {
-            com.cortex.engine.core.client.SlotManagerClient.release(context, slotId)
+            com.cortex.engine.core.client.SlotManagerClient.release(context, slotId, token)
             LaunchResult(false, t.message)
         }
     }

@@ -8,6 +8,10 @@ import android.util.Log
  * Every method degrades to a no-op when the shared library is missing so that a
  * host built without the NDK still starts and can be unit-tested; the failure is
  * reported once through [available] instead of crashing on first touch.
+ *
+ * The `external` declarations below are the exact set registered by
+ * `jni_bridge.cpp`'s `JNI_OnLoad` — `tools/audit.py` fails the build when the
+ * two lists drift apart.
  */
 object Native {
 
@@ -42,6 +46,9 @@ object Native {
 
     fun isDenied(path: String): Boolean = available && nativeIsDenied(path)
 
+    /** True when [path] is covered by a non-deny rule (belongs to the sandbox). */
+    fun isManaged(path: String): Boolean = available && nativeIsManaged(path)
+
     fun clearIoRules() {
         if (available) nativeClearIoRules()
     }
@@ -51,9 +58,7 @@ object Native {
     /** Installs the syscall hooks. Idempotent, safe to call per process. */
     fun installHooks(): Boolean = available && nativeInstallHooks()
 
-    fun setCallback(callback: Any?) {
-        if (available) nativeSetCallback(callback)
-    }
+    fun hookCount(): Int = if (available) nativeHookCount() else 0
 
     // --- native -------------------------------------------------------------
 
@@ -62,8 +67,9 @@ object Native {
     private external fun nativeRemoveIoRule(from: String, uid: Int): Boolean
     private external fun nativeTranslate(path: String): String?
     private external fun nativeIsDenied(path: String): Boolean
+    private external fun nativeIsManaged(path: String): Boolean
     private external fun nativeClearIoRules()
     private external fun nativeIoRuleCount(): Int
     private external fun nativeInstallHooks(): Boolean
-    private external fun nativeSetCallback(callback: Any?)
+    private external fun nativeHookCount(): Int
 }

@@ -45,7 +45,13 @@ class EngineInstrumentation : Instrumentation() {
         val apk = GuestIntent.apkPath(intent)
         if (apk != null) {
             val pkg = GuestIntent.guestPackage(intent) ?: activity.packageName
-            GuestContext.wrap(activity, apk, pkg, GuestIntent.dataDir(intent).orEmpty())
+            GuestContext.wrap(
+                activity,
+                apk,
+                pkg,
+                GuestIntent.dataDir(intent).orEmpty(),
+                guestApkPath = com.cortex.engine.core.storage.RootLayout.guestApk(pkg),
+            )
         }
 
         // B5b: track the hosted guest activity so destroy releases the slot

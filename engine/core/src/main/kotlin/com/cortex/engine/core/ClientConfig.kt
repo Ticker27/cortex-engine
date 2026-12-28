@@ -21,6 +21,7 @@ class ClientConfig(
     override val nativeLibDir: String,
     val guestApkPath: String,
     val guestDataDir: String,
+    override val slotToken: Long,
     override val contractVersion: Int = EngineContract.VERSION,
 ) : IClientConfig, Parcelable {
 
@@ -36,6 +37,7 @@ class ClientConfig(
         nativeLibDir = parcel.readString().orEmpty(),
         guestApkPath = parcel.readString().orEmpty(),
         guestDataDir = parcel.readString().orEmpty(),
+        slotToken = parcel.readLong(),
         contractVersion = parcel.readInt(),
     )
 
@@ -51,6 +53,7 @@ class ClientConfig(
         dest.writeString(nativeLibDir)
         dest.writeString(guestApkPath)
         dest.writeString(guestDataDir)
+        dest.writeLong(slotToken)
         dest.writeInt(contractVersion)
     }
 
@@ -60,7 +63,7 @@ class ClientConfig(
 
     override fun toString(): String =
         "ClientConfig(pkg=$packageName, process=$processName, slot=$slotId, user=$userId, " +
-            "guestData=$guestDataDir)"
+            "guestData=$guestDataDir, token=..)"
 
     companion object {
         @JvmField

@@ -64,6 +64,11 @@ object ClientBootstrap {
      * `/data/user/0/<pkg>`); the real files live under the host's `root/` tree.
      * These rules are what makes the shell transparent, and they are scoped to
      * the slot's own package so two slots cannot reach each other.
+     *
+     * Every rule goes through [com.cortex.engine.core.Engine.io], whose
+     * [com.cortex.engine.api.IoRuleTable] is the single decision point and
+     * mirrors into the native hook table — the guest's view and the enforced
+     * view are the same rule set.
      */
     private fun installGuestPathRules(config: ClientConfig) {
         val appDir = Engine.context.let { com.cortex.engine.core.storage.RootLayout.appDir(it, config.packageName) }
