@@ -8,8 +8,10 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.Log
 
 /**
@@ -19,6 +21,11 @@ import android.util.Log
  * service (survives most OEM killers) and an AlarmManager wake-up that restarts
  * it after a kill. The inner service exists to hold the foreground notification
  * on API 34+, where the start type must be declared per component.
+ *
+ * Alarm correctness: `ELAPSED_REALTIME_WAKEUP` is an *elapsed realtime* clock,
+ * so the trigger time must come from [SystemClock.elapsedRealtime], not
+ * `currentTimeMillis()` — mixing the two silently schedules the restart at a
+ * wildly wrong moment (the bug this rewrite fixes).
  */
 class DaemonService : Service() {
 
@@ -56,11 +63,25 @@ class DaemonService : Service() {
             .build()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, notification, FOREGROUND_TYPE)
+            startForeground(NOTIFICATION_ID, notification, foregroundType())
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
     }
+
+    /**
+     * API 34+ requires every foreground-service start type to be declared, and
+     * a type that is not one of the well-known ones needs a property explaining
+     * the use. `dataSync` is the honest type for a keep-alive, but it is not
+     * always granted on every OEM build — the manifest declares `specialUse`
+     * as the fallback, and the property keeps the Play policy check honest.
+     */
+    private fun foregroundType(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        } else {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        }
 
     private fun scheduleRestart(delayMs: Long) {
         val alarms = getSystemService(AlarmManager::class.java) ?: return
@@ -72,7 +93,9 @@ class DaemonService : Service() {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val triggerAt = System.currentTimeMillis() + delayMs
+        // ELAPSED_REALTIME_WAKEUP is an elapsed-realtime clock: schedule against
+        // elapsedRealtime(), never against wall-clock time.
+        val triggerAt = SystemClock.elapsedRealtime() + delayMs
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarms.canScheduleExactAlarms()) {
                 alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pending)
@@ -101,11 +124,18 @@ class DaemonService : Service() {
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
                 .setContentTitle("Cortex Engine")
                 .build()
-            startForeground(notificationId, notification)
+            startForeground(notificationId, notification, foregroundType())
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
+
+        private fun foregroundType(): Int =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            }
     }
 
     companion object {
@@ -113,9 +143,6 @@ class DaemonService : Service() {
         private const val NOTIFICATION_ID = 10001
         private const val REQUEST_CODE = 1001
         private const val ALARM_INTERVAL_MS = 15 * 60 * 1000L
-
-        private const val FOREGROUND_TYPE =
-            android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
 
         fun start(context: Context) {
             val intent = Intent(context, DaemonService::class.java)

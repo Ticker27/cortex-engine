@@ -1,19 +1,34 @@
 #pragma once
 
-namespace cortex::syscall {
+namespace cortex::syscall_hooks {
 
 /**
- * Install inline hooks for the libc syscall wrappers the IO policy enforces:
- * `openat`, `open`, `open64`, `faccessat`, `mkdirat` and `statx`.
+ * I/O path redirection at the syscall boundary.
  *
- * Shared by the JNI bridge (`Native.installHooks()`) and the Dart-FFI surface
- * (`vcore_install_syscall_hooks`), so both entry points patch exactly the same
- * set — the previous copy in `vcore_abi.cpp` referenced hook functions that
- * only existed inside `jni_bridge.cpp`'s anonymous namespace and called
- * `installInline` with the wrong arity, which broke the native build.
+ * The engine intercepts every libc wrapper that takes a path and, before the
+ * underlying syscall is issued, consults the native [io_policy] rule table:
  *
- * @return true when at least one hook landed; failures are logged per syscall.
+ *  1. `denied(path, uid)` — the rule set refuses access. Return `EACCES`.
+ *  2. `translate(path, uid)` — the rule set rewrites the path into the host's
+ *     virtual directory. Translate *and* proceed with the real syscall.
+ *  3. Otherwise the original path is used unchanged.
+ *
+ * Relative paths are resolved against the process's cwd with a raw syscall
+ * first, so translation never runs on a path that could be re-expanded and
+ * re-translated (which would loop between the hook and the policy table).
+ *
+ * The hook set is installed once per process, by [install]. It is
+ * deliberately small: every libc wrapper that crosses a filesystem boundary
+ * is covered, and nothing else is touched.
  */
-bool installAll();
 
-}  // namespace cortex::syscall
+/** Install path hooks on all covered libc wrappers. Idempotent. */
+bool install();
+
+/** Remove the hooks. Idempotent. Does not clear the policy table. */
+void uninstall();
+
+/** @return true when [install] has run in this process. */
+bool isInstalled();
+
+}  // namespace cortex::syscall_hooks

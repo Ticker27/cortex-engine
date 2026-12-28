@@ -501,8 +501,8 @@ def audit_dart_ffi() -> None:
         problems.append("Dart FFI does not import package:ffi for native allocation")
     if not re.search(r"^\s+ffi:\s*", pubspec, re.M):
         problems.append("host/pubspec.yaml is missing the ffi dependency")
-    if "_libraryName = 'libcortex.so'" not in dart:
-        problems.append("Dart FFI must open the packaged Android library libcortex.so")
+    if "_libraryName = 'libengine.so'" not in dart:
+        problems.append("Dart FFI must open the packaged Android library libengine.so")
 
     exported = set(re.findall(r"\b(vcore_[A-Za-z0-9_]+)\s*\(", header))
     bound = set(re.findall(r"['\"](vcore_[A-Za-z0-9_]+)['\"]", dart))
@@ -537,13 +537,20 @@ def audit_naming() -> None:
     """
     The reference build and this engine must not share a name. Anything that
     reintroduces it is a copy/paste slip, not a feature.
+
+    `docs/re_artifacts/` is exempt: it holds the reverse-engineering reports
+    of the reference build itself, which legitimately name the subject under
+    analysis. The rule targets engine/host code, not the analysis documents.
     """
     forbidden = "sn" + "ake"
+    exempt = "docs/re_artifacts"
     for path in all_kotlin_files():
         if forbidden in read(path).lower():
             problems.append(f"{rel(path)} mentions the reference project name")
     for dirpath, _, files in os.walk(ROOT):
         if ".git" in dirpath or "/build/" in dirpath or ".cache" in dirpath:
+            continue
+        if exempt in dirpath.replace(os.sep, "/"):
             continue
         for name in files:
             if name.endswith((".png", ".jar", ".jks")):

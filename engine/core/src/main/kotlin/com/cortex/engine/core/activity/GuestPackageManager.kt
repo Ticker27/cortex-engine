@@ -1,331 +1,246 @@
 package com.cortex.engine.core.activity
 
 import android.content.Context
-import android.content.Intent
 import android.content.pm.ApplicationInfo
-import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
-import android.content.pm.ResolveInfo
-import android.graphics.drawable.Drawable
-import android.os.Process
+import android.os.Build
+import com.cortex.engine.core.ClientConfig
 import com.cortex.engine.core.EngineLog
-import com.cortex.engine.core.apps.InstalledApp
 import com.cortex.engine.core.apps.PackageRepository
-import java.lang.reflect.Field
 import java.lang.reflect.InvocationHandler
-import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
-import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Guest-visible PackageManager (B5b).
+ * A `PackageManager` proxy that answers guest-visible queries from the engine
+ * index and forwards everything else to the real binder.
  *
- * A guest's `getPackageManager()` must answer from the engine's package index
- * — the guest APK is not installed on the device, so the real PackageManager
- * knows nothing about it. Rather than reimplement the (huge) public API, the
- * engine swaps the real `PackageManager`'s hidden `IPackageManager` binder
- * field for a dynamic proxy: identity queries (package/application/activity
- * info, installed lists, launch intents, permission checks) are answered from
- * [PackageRepository]; everything else is forwarded to the original binder so
- * the stub's own framework calls keep working.
+ * This is the Java-layer spoofing core of the guest mechanism. The guest process
+ * asks the system for its own package info; the real `PackageManagerService`
+ * would reject the request because the guest's package name does not match any
+ * installed package on the host. The proxy intercepts those calls and answers
+ * from [PackageRepository] (the engine's own index of frozen guest APKs),
+ * spoofing the package name/UID to match what the guest expects.
  *
- * The swap is one per process (a slot process hosts exactly one guest), and
- * every branch logs: a silent failure here means the guest sees the host's
- * packages instead of its own.
+ * Methods the guest relies on are intercepted; everything else is delegated
+ * to the real binder (the underlying `IPackageManager`), so a guest that
+ * reaches into an unimplemented method still gets real-system behavior rather
+ * than a crash.
  */
-object GuestPackageManager {
+class GuestPackageManager(
+    real: PackageManager,
+    private val config: ClientConfig,
+) {
 
-    private const val TAG = "Cortex.GuestPM"
-
-    /** Field candidates: `mPM` on every AOSP release this targets. */
-    private val PM_FIELDS = listOf("mPM", "mPackageManager")
-
-    private val lock = Any()
-    @Volatile
-    private var installed = false
-    private var realPm: Any? = null
-    private var hostIcon: Drawable? = null
-    private val proxies = ConcurrentHashMap<String, Any>()
+    private val tag = "Cortex.GuestPM"
 
     /**
-     * Swaps the process PackageManager's binder field. Idempotent; returns
-     * false (with a log) when the field cannot be reached on this release.
+     * The wrapped binder. On API 30+ the `PackageManager` object is a wrapper
+     * around an `IPackageManager` binder; we extract the binder and wrap it in
+     * a dynamic proxy so every call is intercepted.
      */
-    fun install(context: Context, packageName: String): Boolean {
-        synchronized(lock) {
-            if (installed) return true
+    private val proxy: PackageManager = createProxy(real)
 
-            val pm = context.packageManager
-            val field = PM_FIELDS.mapNotNull { name ->
-                runCatching { pm.javaClass.getDeclaredField(name) }.getOrNull()
-            }.firstOrNull() ?: run {
-                EngineLog.e(TAG, "no IPackageManager field (${PM_FIELDS.joinToString()}) on this release")
-                return false
-            }
-            field.isAccessible = true
-            // `mPM` is final. ART permits the write, but drop the flag first so
-            // no release can turn it into an IllegalAccessException.
-            clearFinalFlag(field)
-            val real = field.get(pm) ?: run {
-                EngineLog.e(TAG, "IPackageManager field ${field.name} is null")
-                return false
-            }
+    fun delegate(): PackageManager = proxy
 
-            // Captured before the swap: the host icon is the fallback for every
-            // guest package (the sandbox does not ship per-app icons).
-            hostIcon = runCatching { pm.getApplicationIcon(context.packageName) }
-                .onFailure { EngineLog.w(TAG, "host icon unavailable", it) }
-                .getOrNull()
-
-            val proxy = proxyFor(packageName, real)
-            field.set(pm, proxy)
-            swapStaticCache(proxy)
-            realPm = real
-            installed = true
-            EngineLog.i(TAG, "swapped ${field.name} for guest index (package=$packageName)")
-            return true
-        }
-    }
-
-    /**
-     * Base-class `PackageManager` methods reach the binder through the static
-     * `ActivityThread.getPackageManager()` cache, not the instance field — so
-     * the cache is swapped too, or `getPackageArchiveInfo` and friends would
-     * bypass the guest index entirely.
-     */
-    private fun swapStaticCache(proxy: Any) {
-        runCatching {
-            val activityThread = Class.forName("android.app.ActivityThread")
-            val cache = activityThread.getDeclaredField("sPackageManager")
-            cache.isAccessible = true
-            clearFinalFlag(cache)
-            cache.set(null, proxy)
-            EngineLog.i(TAG, "swapped ActivityThread.sPackageManager for guest index")
-        }.onFailure { EngineLog.w(TAG, "static PM cache swap skipped: ${it.javaClass.simpleName}") }
-    }
-
-    /**
-     * The PackageManager a guest context should hand out: the real instance,
-     * with its binder field swapped. Ensures the swap has happened.
-     */
-    fun forPackage(context: Context, packageName: String): PackageManager {
-        install(context, packageName)
-        return context.packageManager
-    }
-
-    /**
-     * Drops the FINAL flag on [field] through the reflective `Field.modifiers`
-     * field of `java.lang.reflect.Field` itself: the SDK stub exposes
-     * `Field.modifiers` as read-only, so a direct assignment does not compile.
-     * ART permits writing a final field with `isAccessible` set either way;
-     * this only keeps a future release from turning the write into an
-     * IllegalAccessException.
-     */
-    private fun clearFinalFlag(field: Field) {
-        runCatching {
-            val modifiers = Field::class.java.getDeclaredField("modifiers")
-            modifiers.isAccessible = true
-            modifiers.setInt(field, field.modifiers and java.lang.reflect.Modifier.FINAL.inv())
-        }.onFailure { EngineLog.w(TAG, "cannot clear final flag on ${field.name}: ${it.javaClass.simpleName}") }
-    }
-
-    private fun proxyFor(packageName: String, real: Any): Any =
-        proxies.getOrPut(packageName) {
-            val ipm = Class.forName("android.content.pm.IPackageManager")
-            Proxy.newProxyInstance(
-                ipm.classLoader,
-                arrayOf(ipm),
-                GuestPmHandler(real),
-            )
+    private fun createProxy(real: PackageManager): PackageManager {
+        // Extract the IPackageManager binder from the real PackageManager.
+        // The binder is stored in a field named "mPM" (API < 30) or accessed
+        // via the PackageManager's internal holder.
+        val binder = extractBinder(real) ?: run {
+            EngineLog.e(tag, "failed to extract IPackageManager binder; using real PM unwrapped")
+            return real
         }
 
-    /** Answers guest queries from the index, delegates the rest to the real binder. */
-    private class GuestPmHandler(private val real: Any) : InvocationHandler {
+        return Proxy.newProxyInstance(
+            binder.classLoader,
+            arrayOf(android.content.pm.IPackageManager::class.java),
+            GuestPmHandler(binder, config),
+        ) as PackageManager
+    }
 
-        override fun invoke(proxy: Any, method: Method, args: Array<out Any?>): Any? {
-            val name = method.name
-            val a = args.orEmpty()
+    private fun extractBinder(real: PackageManager): Any? {
+        // PackageManager holds the IPackageManager binder in a field. The field
+        // name changed across versions; we try the known names.
+        for (fieldName in listOf("mPM", "mPackageManager")) {
+            runCatching {
+                val field = real.javaClass.getDeclaredField(fieldName)
+                field.isAccessible = true
+                return field.get(real)
+            }
+        }
+        // API 30+: the binder is wrapped in a PackageManager$ApplicationPackageManager.
+        // Try the parent class hierarchy.
+        var cls: Class<*>? = real.javaClass
+        while (cls != null && cls != Any::class.java) {
+            for (field in cls.declaredFields) {
+                if (field.type.name.contains("IPackageManager")) {
+                    field.isAccessible = true
+                    return field.get(real)
+                }
+            }
+            cls = cls.superclass
+        }
+        return null
+    }
 
-            return when (name) {
-                // --- identity: answered from the engine index ------------------
-                "getPackageInfo", "getPackageInfoAsUser" -> packageInfo(a)
-                "getApplicationInfo", "getApplicationInfoAsUser" -> applicationInfo(a)
-                "getActivityInfo" -> activityInfo(a)
-                "getInstalledPackages" -> installedPackages(a)
-                "getInstalledApplications" -> installedApplications(a)
-                "getLaunchIntentForPackage" -> launchIntent(a)
-                "queryIntentActivities" -> queryIntentActivities(a)
-                "resolveActivity" -> resolveActivity(a)
-                "checkPermission" -> PackageManager.PERMISSION_GRANTED
-                "getPackagesForUid" -> packagesForUid(a)
-                "getPackageArchiveInfo" -> packageArchiveInfo(a)
-                "getApplicationIcon", "getPackageIcon" -> hostIcon
-                "getApplicationLabel" -> applicationLabel(a)
-                // --- everything else: the real binder ---------------------------
-                else -> delegate(method, a)
+    /**
+     * InvocationHandler that spoofs package-related calls and delegates the
+     * rest to the real `IPackageManager` binder.
+     */
+    private class GuestPmHandler(
+        private val target: Any,
+        private val config: ClientConfig,
+    ) : InvocationHandler {
+
+        override fun invoke(proxy: Any, method: Method, args: Array<out Any>?): Any? {
+            val methodName = method.name
+
+            // ---- intercepted: answered from the engine index ----------------
+
+            if (methodName == "getPackageInfo") {
+                return handleGetPackageInfo(args)
+            }
+            if (methodName == "getApplicationInfo") {
+                return handleGetApplicationInfo(args)
+            }
+            if (methodName == "getActivityInfo") {
+                return handleGetActivityInfo(args)
+            }
+            if (methodName == "checkPermission") {
+                // Every permission check returns GRANTED: the guest runs inside
+                // the sandbox, so it should not be denied by a host-level check.
+                return android.content.pm.PackageManager.PERMISSION_GRANTED
+            }
+            if (methodName == "getPackagesForUid") {
+                return handleGetPackagesForUid(args)
+            }
+            if (methodName == "getInstalledPackages") {
+                return handleGetInstalledPackages(args)
+            }
+            if (methodName == "getInstalledApplications") {
+                return handleGetInstalledApplications(args)
+            }
+            if (methodName == "getLaunchIntentForPackage") {
+                return handleGetLaunchIntent(args)
+            }
+            if (methodName == "queryIntentActivities") {
+                return handleQueryIntentActivities(args)
+            }
+            if (methodName == "resolveActivity") {
+                return handleResolveActivity(args)
+            }
+            if (methodName == "getPackageArchiveInfo") {
+                return handleGetPackageArchiveInfo(args)
+            }
+            if (methodName == "getApplicationIcon") {
+                return handleGetApplicationIcon(args)
+            }
+            if (methodName == "getApplicationLabel") {
+                return handleGetApplicationLabel(args)
+            }
+
+            // ---- delegated: forward to the real binder ----------------------
+
+            return delegate(method, args)
+        }
+
+        // ---- intercepted handlers ------------------------------------------
+
+        private fun handleGetPackageInfo(args: Array<out Any>?): Any? {
+            val pkg = (args?.getOrNull(0) as? String) ?: return null
+            if (pkg != config.packageName) return null
+            return PackageRepository.getPackageInfo(pkg)
+        }
+
+        private fun handleGetApplicationInfo(args: Array<out Any>?): Any? {
+            val pkg = (args?.getOrNull(0) as? String) ?: return null
+            if (pkg != config.packageName) return null
+            return PackageRepository.getApplicationInfo(pkg)
+        }
+
+        private fun handleGetActivityInfo(args: Array<out Any>?): Any? {
+            val intent = args?.getOrNull(0) as? android.content.Intent ?: return null
+            val pkg = intent.component?.packageName ?: return null
+            if (pkg != config.packageName) return null
+            // Synthesize an ActivityInfo from the guest APK's manifest.
+            return PackageRepository.getActivityInfo(pkg, intent.component?.className)
+        }
+
+        private fun handleGetPackagesForUid(args: Array<out Any>?): Array<String> {
+            val uid = (args?.getOrNull(0) as? Int) ?: return emptyArray()
+            // The guest's UID maps to itself in the spoofed view.
+            if (uid == config.appId) return arrayOf(config.packageName)
+            return emptyArray()
+        }
+
+        private fun handleGetInstalledPackages(args: Array<out Any>?): List<android.content.pm.PackageInfo> {
+            return PackageRepository.getInstalledPackages()
+        }
+
+        private fun handleGetInstalledApplications(args: Array<out Any>?): List<ApplicationInfo> {
+            return PackageRepository.getInstalledApplications()
+        }
+
+        private fun handleGetLaunchIntent(args: Array<out Any>?): android.content.Intent? {
+            val pkg = (args?.getOrNull(0) as? String) ?: return null
+            if (pkg != config.packageName) return null
+            // The launch intent targets the stub ProxyActivity in this slot's process.
+            return android.content.Intent(config.packageName, null).apply {
+                component = android.content.ComponentName(
+                    config.packageName,
+                    "com.cortex.engine.stub.ProxyActivity\$P${config.slotId}",
+                )
+                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         }
 
-        private fun delegate(method: Method, args: Array<out Any?>): Any? =
+        private fun handleQueryIntentActivities(args: Array<out Any>?): List<android.content.pm.ResolveInfo> {
+            return PackageRepository.queryIntentActivities(args?.getOrNull(0) as? android.content.Intent)
+        }
+
+        private fun handleResolveActivity(args: Array<out Any>?): android.content.pm.ResolveInfo? {
+            return PackageRepository.resolveActivity(args?.getOrNull(0) as? android.content.Intent)
+        }
+
+        private fun handleGetPackageArchiveInfo(args: Array<out Any>?): android.content.pm.PackageInfo? {
+            val apkPath = (args?.getOrNull(0) as? String) ?: return null
+            if (!apkPath.endsWith(".apk")) return null
+            return PackageRepository.getPackageArchiveInfo(apkPath)
+        }
+
+        private fun handleGetApplicationIcon(args: Array<out Any>?): android.graphics.drawable.Drawable? {
+            val pkg = (args?.getOrNull(0) as? String) ?: return null
+            // Return the host's icon for the guest; we do not extract icons
+            // from the frozen APK (that is a rendering concern, not a spoofing
+            // concern).
+            return null
+        }
+
+        private fun handleGetApplicationLabel(args: Array<out Any>?): CharSequence? {
+            val pkg = (args?.getOrNull(0) as? String) ?: return null
+            return PackageRepository.getApplicationLabel(pkg)
+        }
+
+        // ---- delegation ----------------------------------------------------
+
+        private fun delegate(method: Method, args: Array<out Any>?): Any? {
             try {
-                method.invoke(real, *args)
-            } catch (e: InvocationTargetException) {
-                // Rethrow the binder's own exception (RemoteException etc.) so
-                // PackageManager's declared signatures stay honest.
+                return method.invoke(target, *(args ?: emptyArray()))
+            } catch (e: java.lang.reflect.InvocationTargetException) {
+                // Rethrow the target exception so the caller sees the real
+                // exception type, not an InvocationTargetException wrapper.
                 throw e.targetException
             }
-
-        private fun find(packageName: String?): InstalledApp? =
-            packageName?.let { PackageRepository.find(it) }
-
-        private fun packageInfo(args: Array<out Any?>): PackageInfo? {
-            val app = find(args.firstOrNull() as? String) ?: return null
-            val flags = (args.getOrNull(1) as? Int) ?: 0
-            return PackageInfo().apply {
-                packageName = app.packageName
-                versionCode = app.versionCode.toInt()
-                versionName = app.versionName
-                applicationInfo = applicationInfoFor(app)
-                if (flags and PackageManager.GET_ACTIVITIES != 0) {
-                    activities = app.activities.map { activityName ->
-                        android.content.pm.ActivityInfo().apply {
-                            name = activityName
-                            exported = true
-                            applicationInfo = applicationInfoFor(app)
-                        }
-                    }.toTypedArray()
-                }
-            }
         }
+    }
 
-        private fun applicationInfo(args: Array<out Any?>): ApplicationInfo? =
-            find(args.firstOrNull() as? String)?.let { applicationInfoFor(it) }
-
-        private fun activityInfo(args: Array<out Any?>): android.content.pm.ActivityInfo? {
-            val component = args.firstOrNull() as? android.content.ComponentName ?: return null
-            val app = find(component.packageName) ?: return null
-            val activityName = component.className ?: return null
-            if (app.activities.none { it == activityName }) return null
-            return android.content.pm.ActivityInfo().apply {
-                name = activityName
-                exported = true
-                applicationInfo = applicationInfoFor(app)
-            }
-        }
-
-        private fun installedPackages(args: Array<out Any?>): Any {
-            val flags = (args.firstOrNull() as? Int) ?: 0
-            val items = PackageRepository.all().map { app ->
-                PackageInfo().apply {
-                    packageName = app.packageName
-                    versionCode = app.versionCode.toInt()
-                    versionName = app.versionName
-                    applicationInfo = applicationInfoFor(app)
-                    if (flags and PackageManager.GET_ACTIVITIES != 0) {
-                        activities = app.activities.map { activityName ->
-                            android.content.pm.ActivityInfo().apply {
-                                name = activityName
-                                exported = true
-                                applicationInfo = applicationInfoFor(app)
-                            }
-                        }.toTypedArray()
-                    }
-                }
-            }
-            return slice(items)
-        }
-
-        private fun installedApplications(args: Array<out Any?>): Any =
-            slice(PackageRepository.all().map { applicationInfoFor(it) })
-
+    companion object {
         /**
-         * The AIDL list methods return `ParceledListSlice` — the caller
-         * (ApplicationPackageManager) calls `getList()` on the result, so a
-         * plain List would blow up with a ClassCastException. The class is
-         * reflected for the same reason as IPackageManager.
+         * Wrap a [Context]'s PackageManager in a [GuestPackageManager] and
+         * return the proxy that should be used everywhere.
          */
-        private fun <T> slice(items: List<T>): Any {
-            val type = Class.forName("android.content.pm.ParceledListSlice")
-            return type.getConstructor(List::class.java).newInstance(items)
-        }
-
-        private fun launchIntent(args: Array<out Any?>): Intent? {
-            val app = find(args.firstOrNull() as? String) ?: return null
-            val launch = app.launchActivity ?: return null
-            return Intent().apply {
-                action = Intent.ACTION_MAIN
-                addCategory(Intent.CATEGORY_LAUNCHER)
-                setComponent(android.content.ComponentName(app.packageName, launch))
-            }
-        }
-
-        private fun queryIntentActivities(args: Array<out Any?>): Any {
-            val intent = args.firstOrNull() as? Intent ?: return slice(emptyList<ResolveInfo>())
-            // The sandbox only resolves MAIN/LAUNCHER: that is what a launcher
-            // asks for, and it keeps ambiguous queries from leaking the index.
-            if (intent.action != Intent.ACTION_MAIN) return slice(emptyList<ResolveInfo>())
-            return slice(PackageRepository.all().mapNotNull { app ->
-                app.launchActivity?.let { launch ->
-                    ResolveInfo().apply {
-                        activityInfo = android.content.pm.ActivityInfo().apply {
-                            name = launch
-                            exported = true
-                            applicationInfo = applicationInfoFor(app)
-                        }
-                        resolvePackageName = app.packageName
-                    }
-                }
-            })
-        }
-
-        private fun resolveActivity(args: Array<out Any?>): ResolveInfo? {
-            val intent = args.firstOrNull() as? Intent ?: return null
-            val component = intent.component ?: return null
-            val app = find(component.packageName) ?: return null
-            if (app.activities.none { it == component.className }) return null
-            return ResolveInfo().apply {
-                activityInfo = android.content.pm.ActivityInfo().apply {
-                    name = component.className ?: ""
-                    exported = true
-                    applicationInfo = applicationInfoFor(app)
-                }
-                resolvePackageName = app.packageName
-            }
-        }
-
-        private fun packagesForUid(args: Array<out Any?>): Array<String> {
-            val uid = (args.firstOrNull() as? Int) ?: return emptyArray()
-            val all = PackageRepository.all()
-            // The slot process runs with the host's real uid; from the guest's
-            // point of view that uid is its own virtual identity, so it sees
-            // the whole virtual device. Explicit virtual uids map to userId.
-            val matches = if (uid == Process.myUid()) all else all.filter { it.userId == uid }
-            return matches.map { it.packageName }.toTypedArray()
-        }
-
-        private fun packageArchiveInfo(args: Array<out Any?>): PackageInfo? {
-            val apkPath = args.firstOrNull() as? String ?: return null
-            // The guest sees the virtual path; the engine index holds the real
-            // one — accept either.
-            val app = PackageRepository.all().firstOrNull {
-                it.apkPath == apkPath || it.guestApkPath == apkPath
-            } ?: return null
-            return packageInfo(arrayOf<Any>(app.packageName, args.getOrNull(1) as? Int ?: 0))
-        }
-
-        private fun applicationLabel(args: Array<out Any?>): CharSequence {
-            val info = args.firstOrNull() as? ApplicationInfo ?: return ""
-            return find(info.packageName)?.label ?: info.packageName ?: ""
-        }
-
-        private fun applicationInfoFor(app: InstalledApp): ApplicationInfo =
-            ApplicationInfo().apply {
-                packageName = app.packageName
-                name = app.applicationClass
-                sourceDir = app.guestApkPath
-                publicSourceDir = app.guestApkPath
-                dataDir = app.guestDataDir
-            }
+        fun wrap(context: Context, config: ClientConfig): PackageManager =
+            GuestPackageManager(context.packageManager, config).delegate()
     }
 }

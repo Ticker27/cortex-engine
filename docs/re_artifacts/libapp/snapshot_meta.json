@@ -1,0 +1,53 @@
+{
+  "path": "/data/user/0/ai.antigem/files/home/.antigem/uploads/1c803bcdf8d6433b/libapp.so",
+  "sha256": "2d3577fbaaacc7cb63e5b04a5a21572eeee1e0d55b223941d6a5496a91a427c8",
+  "size": 5637024,
+  "symbols": {
+    "_kDartVmSnapshotData": {
+      "vaddr": "0x200",
+      "size": 16032,
+      "file": "vm_snapshot_data.bin",
+      "sha256": "2b989e496134954f9546aad32d0980ad40eac10d6ec57099198afe1756a328f1"
+    },
+    "_kDartIsolateSnapshotData": {
+      "vaddr": "0x40c0",
+      "size": 1378048,
+      "file": "isolate_snapshot_data.bin",
+      "sha256": "195204e57a06552c444d8f43d7b01ce7af7ea48868e050e6072817e31c2d04fe"
+    },
+    "_kDartVmSnapshotInstructions": {
+      "vaddr": "0x160000",
+      "size": 92944,
+      "file": "vm_snapshot_instructions.bin",
+      "sha256": "acdd7e8dbf42328442373be0e9aad0d68a1e619c23faa0e58db0d9c2803d2465"
+    },
+    "_kDartIsolateSnapshotInstructions": {
+      "vaddr": "0x176b40",
+      "size": 4085920,
+      "file": "isolate_snapshot_instructions.bin",
+      "sha256": "6e6deeb2eeda9163268765fd089c521c3a1eaac0d507f8fe119548c576eb428f"
+    },
+    "_kDartSnapshotBuildId": {
+      "vaddr": "0x1c8",
+      "size": 32,
+      "file": "snapshot_build_id.bin",
+      "sha256": "64da527ab7a5a80eccbff97bd9efbc71397b673c0fdf15f834eee063da124d0d"
+    }
+  },
+  "vm_header": {
+    "magic": "0xdcdcf5f5",
+    "word4": "0x38bf",
+    "word12": "0x3",
+    "word16": "0x0",
+    "snapshot_hash": "80a49c7111088100a233b2ae788e1f48",
+    "flags": "product no-code_comments dwarf_stack_traces_mode dedup_instructions no-tsan no-msan arm64 android compressed-pointers"
+  },
+  "iso_header": {
+    "magic": "0xdcdcf5f5",
+    "word4": "0xdec8e",
+    "word12": "0x3",
+    "word16": "0x0",
+    "snapshot_hash": "80a49c7111088100a233b2ae788e1f48",
+    "flags": "product no-code_comments dwarf_stack_traces_mode dedup_instructions no-tsan no-msan arm64 android compressed-pointers"
+  }
+}

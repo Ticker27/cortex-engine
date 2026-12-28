@@ -2,14 +2,19 @@ package com.cortex.engine.core
 
 import android.os.Parcel
 import android.os.Parcelable
-import com.cortex.engine.api.EngineContract
 import com.cortex.engine.api.IClientConfig
 
 /**
- * Portable form of [IClientConfig]. Field order is part of the wire contract —
- * append only, and bump [EngineContract.VERSION] when you do.
+ * The payload the server hands to a freshly spawned client process at attach
+ * time. Implements [IClientConfig] and is serialized via [EngineBundles] in
+ * the documented field order.
+ *
+ * Every field is set by the server before the attach; the client never
+ * modifies it. A client that reads a stale or missing field must refuse the
+ * handshake rather than guess.
  */
-class ClientConfig(
+data class ClientConfig(
+    override val contractVersion: Int,
     override val packageName: String,
     override val processName: String,
     override val slotId: Int,
@@ -19,48 +24,67 @@ class ClientConfig(
     override val dataDir: String,
     override val sourceDir: String,
     override val nativeLibDir: String,
-    val guestApkPath: String,
-    val guestDataDir: String,
-    override val contractVersion: Int = EngineContract.VERSION,
+    override val guestDataDir: String,
+    override val slotToken: Long,
 ) : IClientConfig, Parcelable {
 
     constructor(parcel: Parcel) : this(
-        packageName = parcel.readString().orEmpty(),
-        processName = parcel.readString().orEmpty(),
+        contractVersion = parcel.readInt(),
+        packageName = parcel.readString() ?: "",
+        processName = parcel.readString() ?: "",
         slotId = parcel.readInt(),
         userId = parcel.readInt(),
         appId = parcel.readInt(),
         flags = parcel.readInt(),
-        dataDir = parcel.readString().orEmpty(),
-        sourceDir = parcel.readString().orEmpty(),
-        nativeLibDir = parcel.readString().orEmpty(),
-        guestApkPath = parcel.readString().orEmpty(),
-        guestDataDir = parcel.readString().orEmpty(),
-        contractVersion = parcel.readInt(),
+        dataDir = parcel.readString() ?: "",
+        sourceDir = parcel.readString() ?: "",
+        nativeLibDir = parcel.readString() ?: "",
+        guestDataDir = parcel.readString() ?: "",
+        slotToken = parcel.readLong(),
     )
 
-    override fun writeToParcel(dest: Parcel, flags: Int) {
-        dest.writeString(packageName)
-        dest.writeString(processName)
-        dest.writeInt(slotId)
-        dest.writeInt(userId)
-        dest.writeInt(appId)
-        dest.writeInt(flags)
-        dest.writeString(dataDir)
-        dest.writeString(sourceDir)
-        dest.writeString(nativeLibDir)
-        dest.writeString(guestApkPath)
-        dest.writeString(guestDataDir)
-        dest.writeInt(contractVersion)
+    override fun writeToParcel(parcel: Parcel, flags: Int) {
+        parcel.writeInt(contractVersion)
+        parcel.writeString(packageName)
+        parcel.writeString(processName)
+        parcel.writeInt(slotId)
+        parcel.writeInt(userId)
+        parcel.writeInt(appId)
+        parcel.writeInt(flags)
+        parcel.writeString(dataDir)
+        parcel.writeString(sourceDir)
+        parcel.writeString(nativeLibDir)
+        parcel.writeString(guestDataDir)
+        parcel.writeLong(slotToken)
     }
 
     override fun describeContents(): Int = 0
 
-    fun isValid(): Boolean = contractVersion == EngineContract.VERSION && packageName.isNotEmpty()
-
-    override fun toString(): String =
-        "ClientConfig(pkg=$packageName, process=$processName, slot=$slotId, user=$userId, " +
-            "guestData=$guestDataDir)"
+    /**
+     * Serialize the config to a byte array, for transport through a channel
+     * that only accepts strings (e.g. content provider `call()` pre-API-33).
+     * The byte layout is the same as the Parcel field order.
+     */
+    fun toBytes(): ByteArray {
+        val parcel = android.os.Parcel.obtain()
+        try {
+            parcel.writeInt(contractVersion)
+            parcel.writeString(packageName)
+            parcel.writeString(processName)
+            parcel.writeInt(slotId)
+            parcel.writeInt(userId)
+            parcel.writeInt(appId)
+            parcel.writeInt(flags)
+            parcel.writeString(dataDir)
+            parcel.writeString(sourceDir)
+            parcel.writeString(nativeLibDir)
+            parcel.writeString(guestDataDir)
+            parcel.writeLong(slotToken)
+            return parcel.marshall()
+        } finally {
+            parcel.recycle()
+        }
+    }
 
     companion object {
         @JvmField
@@ -68,5 +92,35 @@ class ClientConfig(
             override fun createFromParcel(parcel: Parcel): ClientConfig = ClientConfig(parcel)
             override fun newArray(size: Int): Array<ClientConfig?> = arrayOfNulls(size)
         }
+
+        /**
+         * Build a config for a freshly acquired slot. The server calls this
+         * after `SlotAllocator.acquire()` succeeds.
+         */
+        fun forSlot(
+            packageName: String,
+            processName: String,
+            slotId: Int,
+            userId: Int,
+            appId: Int,
+            dataDir: String,
+            sourceDir: String,
+            nativeLibDir: String,
+            guestDataDir: String,
+            slotToken: Long,
+        ): ClientConfig = ClientConfig(
+            contractVersion = com.cortex.engine.api.EngineContract.VERSION,
+            packageName = packageName,
+            processName = processName,
+            slotId = slotId,
+            userId = userId,
+            appId = appId,
+            flags = 0,
+            dataDir = dataDir,
+            sourceDir = sourceDir,
+            nativeLibDir = nativeLibDir,
+            guestDataDir = guestDataDir,
+            slotToken = slotToken,
+        )
     }
 }

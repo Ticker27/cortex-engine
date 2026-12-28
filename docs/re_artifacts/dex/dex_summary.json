@@ -1,0 +1,364 @@
+{
+  "source": "/data/user/0/ai.antigem/files/home/.antigem/uploads/9e14eda29ea94b44/classes.dex",
+  "magic": "dex\n039",
+  "checksum": "0x604c8bcb",
+  "sha1_signature": "097424b84026dd46b87eb15a2354f2d5e5f7965c",
+  "header": {
+    "file_size": 3881048,
+    "header_size": 112,
+    "endian_tag": 305419896,
+    "link_size": 0,
+    "link_off": 0,
+    "map_off": 3880840,
+    "string_ids_size": 20037,
+    "string_ids_off": 112,
+    "type_ids_size": 6610,
+    "type_ids_off": 80260,
+    "proto_ids_size": 8774,
+    "proto_ids_off": 106700,
+    "field_ids_size": 14008,
+    "field_ids_off": 211988,
+    "method_ids_size": 34990,
+    "method_ids_off": 324052,
+    "class_defs_size": 5448,
+    "class_defs_off": 603972,
+    "data_size": 3102740,
+    "data_off": 778308
+  },
+  "counts": {
+    "strings": 20037,
+    "types": 6610,
+    "protos": 8774,
+    "fields": 14008,
+    "methods": 34990,
+    "classes": 5448,
+    "native_methods": 54,
+    "classes_with_code": 4730
+  },
+  "native_methods": [
+    {
+      "class": "Lcom/snake/helper/Native;",
+      "name": "ac",
+      "sig": "(Ljava/lang/Object;Ljava/lang/Object;)V",
+      "flags": "public static native"
+    },
+    {
+      "class": "Lcom/snake/helper/Native;",
+      "name": "aior",
+      "sig": "(Ljava/lang/String;Ljava/lang/String;)V",
+      "flags": "public static native"
+    },
+    {
+      "class": "Lcom/snake/helper/Native;",
+      "name": "awl",
+      "sig": "(Ljava/lang/String;)V",
+      "flags": "public static native"
+    },
+    {
+      "class": "Lcom/snake/helper/Native;",
+      "name": "chl",
+      "sig": "([B)Z",
+      "flags": "public static native"
+    },
+    {
+      "class": "Lcom/snake/helper/Native;",
+      "name": "djp",
+      "sig": "(I)[B",
+      "flags": "public static native"
+    },
+    {
+      "class": "Lcom/snake/helper/Native;",
+      "name": "eio",
+      "sig": "()V",
+      "flags": "public static native"
+    },
+    {
+      "class": "Lcom/snake/helper/Native;",
+      "name": "i",
+      "sig": "(I)V",
+      "flags": "public static native"
+    },
+    {
+      "class": "Lcom/snake/helper/Native;",
+      "name": "ic",
+      "sig": "(Landroid/content/Context;)V",
+      "flags": "public static native"
+    },
+    {
+      "class": "Lcom/snake/helper/Native;",
+      "name": "ilil",
+      "sig": "(I)Ljava/lang/String;",
+      "flags": "public static native"
+    },
+    {
+      "class": "Lcom/snake/helper/Native;",
+      "name": "pjowqpxe",
+      "sig": "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V",
+      "flags": "public static native"
+    },
+    {
+      "class": "Lcom/snake/helper/Native;",
+      "name": "update",
+      "sig": "(Ljava/lang/Object;Ljava/lang/reflect/Method;)V",
+      "flags": "public static native"
+    },
+    {
+      "class": "Lcom/snake/helper/flagger;",
+      "name": "na",
+      "sig": "()V",
+      "flags": "public static native"
+    },
+    {
+      "class": "Lcom/snake/helper/flagger;",
+      "name": "nb",
+      "sig": "()V",
+      "flags": "public static native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeAttach",
+      "sig": "(Lio/flutter/embedding/engine/FlutterJNI;)J",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeCleanupMessageData",
+      "sig": "(J)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeDeferredComponentInstallFailure",
+      "sig": "(ILjava/lang/String;Z)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeDestroy",
+      "sig": "(J)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeDispatchEmptyPlatformMessage",
+      "sig": "(JLjava/lang/String;I)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeDispatchPlatformMessage",
+      "sig": "(JLjava/lang/String;Ljava/nio/ByteBuffer;II)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeDispatchPointerDataPacket",
+      "sig": "(JLjava/nio/ByteBuffer;I)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeDispatchSemanticsAction",
+      "sig": "(JIILjava/nio/ByteBuffer;I)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeFlutterTextUtilsIsEmoji",
+      "sig": "(I)Z",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeFlutterTextUtilsIsEmojiModifier",
+      "sig": "(I)Z",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeFlutterTextUtilsIsEmojiModifierBase",
+      "sig": "(I)Z",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeFlutterTextUtilsIsRegionalIndicator",
+      "sig": "(I)Z",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeFlutterTextUtilsIsVariationSelector",
+      "sig": "(I)Z",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeGetBitmap",
+      "sig": "(J)Landroid/graphics/Bitmap;",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeGetIsSoftwareRenderingEnabled",
+      "sig": "()Z",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeImageHeaderCallback",
+      "sig": "(JII)V",
+      "flags": "public static native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeInit",
+      "sig": "(Landroid/content/Context;[Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)V",
+      "flags": "private static native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeInvokePlatformMessageEmptyResponseCallback",
+      "sig": "(JI)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeInvokePlatformMessageResponseCallback",
+      "sig": "(JILjava/nio/ByteBuffer;I)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeLoadDartDeferredLibrary",
+      "sig": "(JI[Ljava/lang/String;)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeLookupCallbackInformation",
+      "sig": "(J)Lio/flutter/view/FlutterCallbackInformation;",
+      "flags": "public static native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeMarkTextureFrameAvailable",
+      "sig": "(JJ)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeNotifyLowMemoryWarning",
+      "sig": "(J)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeOnVsync",
+      "sig": "(JJJ)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativePrefetchDefaultFontManager",
+      "sig": "()V",
+      "flags": "private static native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeRegisterImageTexture",
+      "sig": "(JJLjava/lang/ref/WeakReference;)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeRegisterTexture",
+      "sig": "(JJLjava/lang/ref/WeakReference;)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeRunBundleAndSnapshotFromLibrary",
+      "sig": "(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Landroid/content/res/AssetManager;Ljava/util/List;)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeScheduleFrame",
+      "sig": "(J)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeSetAccessibilityFeatures",
+      "sig": "(JI)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeSetSemanticsEnabled",
+      "sig": "(JZ)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeSetViewportMetrics",
+      "sig": "(JFIIIIIIIIIIIIIII[I[I[I)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeSpawn",
+      "sig": "(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)Lio/flutter/embedding/engine/FlutterJNI;",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeSurfaceChanged",
+      "sig": "(JII)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeSurfaceCreated",
+      "sig": "(JLandroid/view/Surface;)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeSurfaceDestroyed",
+      "sig": "(J)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeSurfaceWindowChanged",
+      "sig": "(JLandroid/view/Surface;)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeUnregisterTexture",
+      "sig": "(JJ)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeUpdateDisplayMetrics",
+      "sig": "(J)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeUpdateJavaAssetManager",
+      "sig": "(JLandroid/content/res/AssetManager;Ljava/lang/String;)V",
+      "flags": "private native"
+    },
+    {
+      "class": "Lio/flutter/embedding/engine/FlutterJNI;",
+      "name": "nativeUpdateRefreshRate",
+      "sig": "(F)V",
+      "flags": "private native"
+    }
+  ]
+}

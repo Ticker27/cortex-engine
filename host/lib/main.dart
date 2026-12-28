@@ -174,7 +174,7 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   void initState() {
     super.initState();
-    // FFI bindings load libcortex.so lazily on first use. A missing native
+    // FFI bindings load libengine.so lazily on first use. A missing native
     // library must not prevent the dashboard from showing engine status.
     _refresh();
   }

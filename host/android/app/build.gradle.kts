@@ -7,7 +7,9 @@ plugins {
 android {
     namespace = "com.cortex"
     compileSdk = 35
-    ndkVersion = "27.0.12077973"
+    // NDK version is pinned once in gradle.properties; engine/native uses the
+    // same property so the two roots cannot drift apart.
+    ndkVersion = providers.gradleProperty("ndkVersion").get()
 
     defaultConfig {
         applicationId = "com.cortex"
@@ -16,13 +18,12 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
-        // Test phase: one ABI only. The engine ships arm64-v8a; 32-bit hooks
-        // land in B3, so there is no reason to package three dead ABIs here.
+        // ABI filter is shared with engine/native through the cortexAbis
+        // property; the default matches the engine's so a plain build and a
+        // CI build package the same set.
         ndk {
-            // Default keeps a device build small; CI also ships an emulator ABI
-            // so the test APK is not limited to arm64 hardware.
             abiFilters += (providers.gradleProperty("cortexAbis").orNull
-                ?: "arm64-v8a").split(",")
+                ?: "arm64-v8a,x86_64").split(",")
         }
     }
 

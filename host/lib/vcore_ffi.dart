@@ -4,10 +4,10 @@ import 'dart:ffi';
 import 'package:ffi/ffi.dart';
 
 /// Android shared-library filename produced by the CMake `cortex` target.
-const String _libraryName = 'libcortex.so';
+const String _libraryName = 'libengine.so';
 
 // ---------------------------------------------------------------------------
-// Exported C ABI functions from libcortex.so
+// Exported C ABI functions from libengine.so
 // ---------------------------------------------------------------------------
 
 // Native signatures use dart:ffi marker types. Dart signatures use the types
@@ -30,6 +30,12 @@ typedef _ClearRulesDart = void Function();
 typedef _InstallHooksNative = Bool Function();
 typedef _InstallHooksDart = bool Function();
 
+typedef _HookCountNative = Int32 Function();
+typedef _HookCountDart = int Function();
+
+typedef _IsManagedNative = Bool Function(Pointer<Uint8>);
+typedef _IsManagedDart = bool Function(Pointer<Uint8>);
+
 /// The loaded [DynamicLibrary]. Bindings are lazy so importing this file never
 /// touches the native library before the app is ready.
 DynamicLibrary? _lib;
@@ -50,6 +56,10 @@ final _ClearRulesDart _clearRules = loadCortexLibrary()
 final _InstallHooksDart _installHooks = loadCortexLibrary()
     .lookupFunction<_InstallHooksNative, _InstallHooksDart>(
         'vcore_install_syscall_hooks');
+final _HookCountDart _hookCount = loadCortexLibrary()
+    .lookupFunction<_HookCountNative, _HookCountDart>('vcore_hook_count');
+final _IsManagedDart _isManaged = loadCortexLibrary()
+    .lookupFunction<_IsManagedNative, _IsManagedDart>('vcore_is_managed_path');
 
 // ---------------------------------------------------------------------------
 // Helper utilities
@@ -119,5 +129,18 @@ void addRule(String from, String to, {int uid = -1, int flags = 0}) {
     }
   } finally {
     freeCString(fromPointer);
+  }
+}
+
+/// Number of syscall hooks currently patched into libc.
+int hookCount() => _hookCount();
+
+/// True when [path] is covered by a non-deny rule (belongs to the sandbox).
+bool isManagedPath(String path) {
+  final pointer = toCString(path);
+  try {
+    return _isManaged(pointer);
+  } finally {
+    freeCString(pointer);
   }
 }

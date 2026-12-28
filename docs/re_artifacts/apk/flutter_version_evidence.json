@@ -1,0 +1,50 @@
+{
+  "release_metadata_url": "https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json",
+  "releases": [
+    {
+      "hash": "dec2ee5c1f98f8e84a7d5380c05eb8a3d0a81668",
+      "channel": "stable",
+      "version": "3.24.5",
+      "dart_sdk_version": "3.5.4",
+      "dart_sdk_arch": "x64",
+      "release_date": "2024-11-14T01:21:30.225253Z",
+      "archive": "stable/linux/flutter_linux_3.24.5-stable.tar.xz",
+      "sha256": "a7c82f551a9eae018e078f6bb186171e5a77920d35a3d75a61d9a593d0a9e4ae"
+    },
+    {
+      "hash": "603104015dd692ea3403755b55d07813d5cf8965",
+      "channel": "stable",
+      "version": "3.24.4",
+      "dart_sdk_version": "3.5.4",
+      "dart_sdk_arch": "x64",
+      "release_date": "2024-10-24T17:37:21.071837Z",
+      "archive": "stable/linux/flutter_linux_3.24.4-stable.tar.xz",
+      "sha256": "2ce78d4a51f063efa7f04666ae010d026d119eea6bdea7e08b736840fe88ddb4"
+    }
+  ],
+  "engine_version_files": {
+    "3.24.4": "db49896cf25ceabc44096d5f088d86414e05a7aa",
+    "3.24.5": "a18df97ca57a249df5d8d68cd0820600223ce262"
+  },
+  "engine_version_source": "https://raw.githubusercontent.com/flutter/flutter/<tag>/bin/internal/engine.version",
+  "strings_in_libflutter": {
+    "dart_version": "3.5.4 (stable) (Wed Oct 16 16:18:51 2024 +0000) on \"android_arm64\"",
+    "dart_version_offset": "0x1fa533",
+    "engine_rev_3_24_5_offset": "0x1ec6e7",
+    "skia_roll_hash_93461bed_offset": "0x1eb1f9",
+    "llvm_project_revision_in_comment": "d9f89f4d16663d5012e5c09495f3b30ece3d2362",
+    "llvm_project_revision_in_comment_offset": "0xa37691",
+    "clang_comment_string": "Android (10552028, +pgo, +bolt, +lto, -mlgo, based on r487747d) clang version 17.0.2 (https://android.googlesource.com/toolchain/llvm-project d9f89f4d16663d5012e5c09495f3b30ece3d2362)"
+  },
+  "engine_commit_metadata": {
+    "url": "https://api.github.com/repos/flutter/engine/commits/a18df97ca57a249df5d8d68cd0820600223ce262",
+    "date": "2024-11-13T01:12:03Z",
+    "subject": "[CP] Roll Skia to 93461bed7394e3c554125b0c50b00fb81eea42c6 (#56545)"
+  },
+  "notes": [
+    "Dart VM version string 3.5.4 is direct string evidence in libflutter.so .rodata at file offset 0x1fa533.",
+    "Flutter framework 3.24.5 is an inference: 40-hex a18df97... at 0x1ec6e7 matches flutter/flutter tag 3.24.5 bin/internal/engine.version; the 40-hex 93461bed... at 0x1eb1f9 is the Skia roll hash in that engine commit subject.",
+    "No raw Flutter framework version string exists in the APK; no direct code xref to these hex strings was established.",
+    "d9f89f4d... is the llvm-project revision inside the .comment clang version string (file offset 0xa37691), not an engine revision."
+  ]
+}
