@@ -21,7 +21,7 @@ int vcore_io_rule_count(void);
 // Clear all stored rules.
 void vcore_clear_io_rules(void);
 
-// Install the syscall‑level hooks (openat, open, open64, faccessat, mkdirat, statx).
+// Install the syscall‑level hooks (openat, open, faccessat, mkdirat, statx).
 // Returns true if at least one hook was successfully patched.
 bool vcore_install_syscall_hooks(void);
 
