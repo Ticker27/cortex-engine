@@ -129,7 +129,6 @@ object Engine : IEngine {
         clientConfig = null
         ClientBootstrap.reset()
         (slots as? SlotAllocatorImpl)?.reset()
-        com.cortex.engine.core.activity.GuestApplication.reset()
         io.clear()
         (hooks as? HookRegistryImpl)?.reset()
         PackageRepository.reset()
