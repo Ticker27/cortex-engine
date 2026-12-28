@@ -48,16 +48,7 @@ class EngineInstrumentation : Instrumentation() {
             GuestContext.wrap(activity, apk, pkg, GuestIntent.dataDir(intent).orEmpty())
         }
 
-        // B5b: track the hosted guest activity so destroy releases the slot
-        // and an engine stop can finish it.
-        com.cortex.engine.core.ProxyBridge.onGuestActivityCreated(activity)
-
         super.callActivityOnCreate(activity, icicle)
-    }
-
-    override fun callActivityOnDestroy(activity: Activity) {
-        com.cortex.engine.core.ProxyBridge.onGuestActivityDestroyed(activity)
-        super.callActivityOnDestroy(activity)
     }
 
     /**

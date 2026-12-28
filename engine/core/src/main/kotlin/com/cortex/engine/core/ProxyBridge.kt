@@ -26,10 +26,6 @@ object ProxyBridge {
     internal const val EXTRA_TARGET_COMPONENT = "engine.extra.target_component"
     internal const val EXTRA_SLOT_ID = "engine.extra.slot_id"
 
-    /** The guest activity currently hosted by this slot, null when idle. */
-    @Volatile
-    private var guestActivity: Activity? = null
-
     // --- activities ---------------------------------------------------------
 
     /**
@@ -42,13 +38,8 @@ object ProxyBridge {
         Log.i(TAG, "activity create: ${activity.javaClass.simpleName} guest=$guest " +
             "hook=${ActivityThreadPatcher.isInstalled()}")
         if (guest != null) {
-            // Hook not installed in this process: no guest will ever run, so
-            // free the slot immediately instead of holding it until a stop.
-            val slotId = intent?.getIntExtra(EXTRA_SLOT_ID, -1) ?: -1
-            if (slotId >= 0) {
-                com.cortex.engine.core.client.SlotManagerClient.releaseAsync(activity, slotId)
-            }
-            // Keep the user informed instead of showing a blank stub window.
+            // Hook not installed in this process: keep the user informed instead
+            // of showing a blank stub window.
             activity.finish()
             return
         }
@@ -59,47 +50,6 @@ object ProxyBridge {
 
     fun onActivityNewIntent(activity: Activity, intent: Intent) {
         Log.d(TAG, "new intent: ${intent.action} data=${intent.data}")
-    }
-
-    /**
-     * Called from [com.cortex.engine.core.activity.EngineInstrumentation] when
-     * the guest activity is created — the stub's own onCreate never runs when
-     * the hook is in place, so this is the only reliable tracking point.
-     */
-    fun onGuestActivityCreated(activity: Activity) {
-        guestActivity = activity
-        Log.i(TAG, "guest activity tracked: ${activity.javaClass.name}")
-    }
-
-    /**
-     * B5b: when the guest activity is destroyed, the slot is released so the
-     * next launch can reuse it. The release goes to the engine's slot manager,
-     * which is the single authority — the slot process never frees its own
-     * slot directly.
-     */
-    fun onGuestActivityDestroyed(activity: Activity) {
-        if (guestActivity !== activity) return
-        guestActivity = null
-
-        val slotId = activity.intent?.getIntExtra(EXTRA_SLOT_ID, -1) ?: -1
-        Log.i(TAG, "guest activity destroyed, releasing slot $slotId")
-        if (slotId >= 0) {
-            com.cortex.engine.core.client.SlotManagerClient.releaseAsync(activity, slotId)
-        }
-    }
-
-    /**
-     * Engine-initiated teardown (SlotManagerBinder stop): finish the guest
-     * activity on the main thread. Its destroy then releases the slot, which
-     * is already free — the allocator's release is idempotent.
-     */
-    fun finishGuestActivity() {
-        val activity = guestActivity ?: return
-        guestActivity = null
-        android.os.Handler(android.os.Looper.getMainLooper()).post {
-            runCatching { activity.finish() }
-                .onFailure { Log.w(TAG, "finish guest activity failed", it) }
-        }
     }
 
     // --- services -----------------------------------------------------------
@@ -125,11 +75,6 @@ object ProxyBridge {
                 "process" to Engine.processName,
                 "role" to Engine.role.name,
             )
-            EngineContract.METHOD_SLOT_STOP -> {
-                // Engine stopped this slot: tear the guest activity down.
-                finishGuestActivity()
-                EngineBundles.bundleOf(EngineContract.KEY_RESULT_CODE to EngineContract.RESULT_OK)
-            }
             else -> null
         }
     }

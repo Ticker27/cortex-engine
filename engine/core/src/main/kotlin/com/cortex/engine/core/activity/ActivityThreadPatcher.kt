@@ -1,6 +1,5 @@
 package com.cortex.engine.core.activity
 
-import android.app.Application
 import android.app.Instrumentation
 import com.cortex.engine.core.EngineLog
 import java.lang.reflect.Field
@@ -72,51 +71,6 @@ object ActivityThreadPatcher {
         } catch (t: Throwable) {
             EngineLog.w(TAG, "restore failed", t)
             false
-        }
-    }
-
-    /**
-     * B5b: makes the guest Application the process's application.
-     *
-     * The framework builds the process Application (the stub's own class)
-     * *before* the engine is attached — the instrumentation is patched after
-     * Application creation, so `Instrumentation.newApplication` can never
-     * hand back the guest instance. Instead, swap the two fields the framework
-     * actually reads:
-     *
-     *  - `ActivityThread.mInitialApplication` — what `currentApplication()`
-     *    returns;
-     *  - `LoadedApk.mApplication` — what every later `makeApplicationInner`
-     *    (and every activity's `attach`) returns, so `getApplication()` inside
-     *    a guest activity resolves to the guest object.
-     *
-     * Both are non-final on the releases this targets; every step logs.
-     */
-    fun swapApplication(app: Application, packageName: String): Boolean {
-        return try {
-            val thread = currentActivityThread() ?: return logFailure("no ActivityThread for swap")
-
-            val initial = activityThreadClass().getDeclaredField("mInitialApplication")
-            initial.isAccessible = true
-            initial.set(thread, app)
-            EngineLog.i(TAG, "mInitialApplication -> ${app.javaClass.name}")
-
-            val packagesField = activityThreadClass().getDeclaredField("mPackages")
-            packagesField.isAccessible = true
-            val packages = packagesField.get(thread) as? java.util.Map<*, *>
-                ?: return logFailure("mPackages is not a map")
-
-            val ref = packages[packageName] as? java.lang.ref.WeakReference<*>
-                ?: return logFailure("no LoadedApk for $packageName")
-            val loadedApk = ref.get() ?: return logFailure("LoadedApk for $packageName was collected")
-
-            val appField = loadedApk.javaClass.getDeclaredField("mApplication")
-            appField.isAccessible = true
-            appField.set(loadedApk, app)
-            EngineLog.i(TAG, "LoadedApk.mApplication -> ${app.javaClass.name}")
-            true
-        } catch (t: Throwable) {
-            return logFailure("swap application failed: ${t.javaClass.simpleName}: ${t.message}")
         }
     }
 

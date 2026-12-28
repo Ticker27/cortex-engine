@@ -24,15 +24,9 @@ object EngineServer {
             if (started) return
 
             EngineServices.ALL.forEach { name ->
-                // B5b: the slot control plane is a real manager binder, not a
-                // ping stub — it answers acquire/release/stop/list.
-                val binder = if (name == EngineServices.SLOT_MANAGER) {
-                    com.cortex.engine.core.client.SlotManagerBinder()
-                } else {
-                    PingBinder(name)
-                }
+                val binder = PingBinder(name)
                 val ok = Engine.registry.register(name, binder)
-                Log.i(TAG, "register $name -> $ok (${binder.javaClass.simpleName})")
+                Log.i(TAG, "register $name -> $ok")
             }
             started = true
         }
