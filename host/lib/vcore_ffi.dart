@@ -11,8 +11,9 @@ const String _libraryName = 'libcortex.so';
 // ---------------------------------------------------------------------------
 
 // Native signatures use dart:ffi marker types. Dart signatures use the types
-// that callers actually receive: int for C integers/bool and void for C void.
-typedef _AddRuleNative = void Function(
+// that callers actually receive: int for C integers, bool for C bool, and void
+// for C void.
+typedef _AddRuleNative = Void Function(
     Pointer<Uint8>, Pointer<Uint8>, Int32, Int32);
 typedef _AddRuleDart =
     void Function(Pointer<Uint8>, Pointer<Uint8>, int, int);
@@ -27,7 +28,7 @@ typedef _ClearRulesNative = Void Function();
 typedef _ClearRulesDart = void Function();
 
 typedef _InstallHooksNative = Bool Function();
-typedef _InstallHooksDart = int Function();
+typedef _InstallHooksDart = bool Function();
 
 /// The loaded [DynamicLibrary]. Bindings are lazy so importing this file never
 /// touches the native library before the app is ready.
@@ -38,15 +39,15 @@ DynamicLibrary loadCortexLibrary() {
   return _lib ??= DynamicLibrary.open(_libraryName);
 }
 
-late final _AddRuleDart _addRule = loadCortexLibrary()
+final _AddRuleDart _addRule = loadCortexLibrary()
     .lookupFunction<_AddRuleNative, _AddRuleDart>('vcore_add_io_rule');
-late final _TranslateDart _translate = loadCortexLibrary()
+final _TranslateDart _translate = loadCortexLibrary()
     .lookupFunction<_TranslateNative, _TranslateDart>('vcore_translate_path');
-late final _RuleCountDart _ruleCount = loadCortexLibrary()
+final _RuleCountDart _ruleCount = loadCortexLibrary()
     .lookupFunction<_RuleCountNative, _RuleCountDart>('vcore_io_rule_count');
-late final _ClearRulesDart _clearRules = loadCortexLibrary()
+final _ClearRulesDart _clearRules = loadCortexLibrary()
     .lookupFunction<_ClearRulesNative, _ClearRulesDart>('vcore_clear_io_rules');
-late final _InstallHooksDart _installHooks = loadCortexLibrary()
+final _InstallHooksDart _installHooks = loadCortexLibrary()
     .lookupFunction<_InstallHooksNative, _InstallHooksDart>(
         'vcore_install_syscall_hooks');
 
@@ -98,7 +99,7 @@ String translatePath(String path, {bool requireRule = false}) {
 }
 
 /// Attempt to install the low-level syscall hooks.
-bool installHooks() => _installHooks() != 0;
+bool installHooks() => _installHooks();
 
 /// Return the number of I/O rules currently installed.
 int ruleCount() => _ruleCount();
