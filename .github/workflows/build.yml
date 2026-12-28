@@ -54,7 +54,19 @@ jobs:
       # only :engine:api, so Gradle never configures the Android modules and no
       # Android SDK is needed for the unit tests.
       - name: Run engine api tests
-        run: gradle -c ci-test-settings.gradle.kts :engine:api:test --stacktrace
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle -c ci-test-settings.gradle.kts :engine:api:test --stacktrace 2>&1 | tee /tmp/engine-api-test.log
+
+      - name: Upload test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-api-test-log
+          path: /tmp/engine-api-test.log
+          if-no-files-found: ignore
+          retention-days: 14
 
       - uses: actions/upload-artifact@v4
         if: always()
