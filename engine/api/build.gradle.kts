@@ -10,3 +10,16 @@ java {
 kotlin {
     jvmToolchain(17)
 }
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+}
+
+// The api module is the only pure-JVM module, so it is the only one whose
+// contracts can be exercised without an Android runtime.
+tasks.withType<Test>().configureEach {
+    useJUnit()
+    testLogging {
+        events("failed", "skipped")
+    }
+}
