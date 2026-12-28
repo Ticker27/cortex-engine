@@ -1,145 +1,122 @@
 import 'dart:convert';
 import 'dart:ffi';
-import 'dart:io';
 
-/// Platform-specific library name.
-const String _libraryName = 'cortex';
+import 'package:ffi/ffi.dart';
+
+/// Android shared-library filename produced by the CMake `cortex` target.
+const String _libraryName = 'libcortex.so';
 
 // ---------------------------------------------------------------------------
 // Exported C ABI functions from libcortex.so
 // ---------------------------------------------------------------------------
 
-/// The loaded [DynamicLibrary]. [loadCortexLibrary] must be called first;
-/// binding happens lazily so importing this file never touches the native
-/// library before the app is ready.
+// Native signatures use dart:ffi marker types. Dart signatures use the types
+// that callers actually receive: int for C integers/bool and void for C void.
+typedef _AddRuleNative = void Function(
+    Pointer<Uint8>, Pointer<Uint8>, Int32, Int32);
+typedef _AddRuleDart =
+    void Function(Pointer<Uint8>, Pointer<Uint8>, int, int);
+
+typedef _TranslateNative = Pointer<Uint8> Function(Pointer<Uint8>);
+typedef _TranslateDart = Pointer<Uint8> Function(Pointer<Uint8>);
+
+typedef _RuleCountNative = Int32 Function();
+typedef _RuleCountDart = int Function();
+
+typedef _ClearRulesNative = Void Function();
+typedef _ClearRulesDart = void Function();
+
+typedef _InstallHooksNative = Bool Function();
+typedef _InstallHooksDart = int Function();
+
+/// The loaded [DynamicLibrary]. Bindings are lazy so importing this file never
+/// touches the native library before the app is ready.
 DynamicLibrary? _lib;
 
-/// Load the native library and bind the ABI functions.
-/// Must be called once before using any of the other functions.
+/// Load the native library. Must be called before any binding is used.
 DynamicLibrary loadCortexLibrary() {
-  _lib ??= DynamicLibrary.open(_libraryName);
-  return _lib!;
+  return _lib ??= DynamicLibrary.open(_libraryName);
 }
 
-/// Add an I/O redirection rule.
-/// * from – real path (host filesystem)
-/// * to   – virtual path (guest sees this)
-/// * uid  – UID ( -1 = all )
-/// * flags – rule flags (kRecursive = 1 << 0, kDeny = 1 << 1)
-void Function(Pointer<Uint8>, Pointer<Uint8>, Int32, Int32) _nativeRule() =>
-    loadCortexLibrary()
-        .lookup<NativeFunction<
-            void Function(Pointer<Uint8>, Pointer<Uint8>, Int32, Int32)>>(
-            'vcore_add_io_rule')
-        .asFunction();
-
-/// Translate a guest path using the rule table.
-/// Returns a newly allocated UTF‑8 string; the caller must free it with free().
-Pointer<Uint8> Function(Pointer<Uint8>) _nativeTranslate() =>
-    loadCortexLibrary()
-        .lookup<NativeFunction<Pointer<Uint8> Function(Pointer<Uint8>)>>(
-            'vcore_translate_path')
-        .asFunction();
-
-/// Rule count.
-Int32 Function() _nativeRuleCount() =>
-    loadCortexLibrary()
-        .lookup<NativeFunction<Int32 Function()>>('vcore_io_rule_count')
-        .asFunction();
-
-/// Clear all rules.
-void Function() _nativeClearRules() =>
-    loadCortexLibrary()
-        .lookup<NativeFunction<Void Function()>>('vcore_clear_io_rules')
-        .asFunction();
-
-/// Install syscall hooks (openat, open, faccessat, mkdirat, statx).
-/// Returns true if at least one hook was patched.
-Bool Function() _nativeInstallHooks() =>
-    loadCortexLibrary()
-        .lookup<NativeFunction<Bool Function()>>('vcore_install_syscall_hooks')
-        .asFunction();
-
-/// Initialize the native layer (called once at app start, e.g. from JNI_OnLoad).
-/// In a pure‑Dart setup you would call this after the library is loaded.
-/// It currently just logs; real init is done on the C++ side.
-Void Function(Int32) _nativeInit() =>
-    loadCortexLibrary()
-        .lookup<NativeFunction<Void Function(Int32)>>('vcore_init')
-        .asFunction();
+late final _AddRuleDart _addRule = loadCortexLibrary()
+    .lookupFunction<_AddRuleNative, _AddRuleDart>('vcore_add_io_rule');
+late final _TranslateDart _translate = loadCortexLibrary()
+    .lookupFunction<_TranslateNative, _TranslateDart>('vcore_translate_path');
+late final _RuleCountDart _ruleCount = loadCortexLibrary()
+    .lookupFunction<_RuleCountNative, _RuleCountDart>('vcore_io_rule_count');
+late final _ClearRulesDart _clearRules = loadCortexLibrary()
+    .lookupFunction<_ClearRulesNative, _ClearRulesDart>('vcore_clear_io_rules');
+late final _InstallHooksDart _installHooks = loadCortexLibrary()
+    .lookupFunction<_InstallHooksNative, _InstallHooksDart>(
+        'vcore_install_syscall_hooks');
 
 // ---------------------------------------------------------------------------
 // Helper utilities
 // ---------------------------------------------------------------------------
 
-/// Encode a Dart string as a NUL-terminated UTF‑8 C string in a
+/// Encode a Dart string as a NUL-terminated UTF-8 C string in a
 /// `malloc`-allocated buffer. The caller must [freeCString] it.
-Pointer<Uint8> toCString(String s) {
-  final bytes = utf8.encode(s);
-  final buf = malloc<Uint8>(bytes.length + 1) as Pointer<Uint8>;
+Pointer<Uint8> toCString(String value) {
+  final bytes = utf8.encode(value);
+  final buffer = malloc<Uint8>(bytes.length + 1);
   for (var i = 0; i < bytes.length; i++) {
-    buf[i] = bytes[i];
+    buffer[i] = bytes[i];
   }
-  buf[bytes.length] = 0;
-  return buf;
+  buffer[bytes.length] = 0;
+  return buffer;
 }
 
-/// Free a buffer produced by [toCString].
-void freeCString(Pointer<Uint8> buf) {
-  free(buf.cast<Void>());
+/// Free a buffer produced by [toCString] or returned by the C ABI.
+void freeCString(Pointer<Uint8> buffer) {
+  malloc.free(buffer);
 }
 
-/// Read a NUL-terminated UTF‑8 C string into a Dart string.
-/// The pointer must be freed by the caller (the C side allocates it with
-/// `malloc` and hands ownership to the caller).
-String fromCString(Pointer<Uint8> ptr) {
+/// Read a NUL-terminated UTF-8 C string into a Dart string.
+String fromCString(Pointer<Uint8> pointer) {
   final bytes = <int>[];
-  var i = 0;
-  while (true) {
-    final b = ptr[i];
-    if (b == 0) break;
-    bytes.add(b);
-    i++;
+  for (var i = 0; pointer[i] != 0; i++) {
+    bytes.add(pointer[i]);
   }
   return utf8.decode(bytes);
 }
 
-/// Translate a guest path and return the virtual path, or the original if no rule matches.
+/// Translate a guest path and return the virtual path, or the original path if
+/// no rule matches. Every native allocation is released on all return paths.
 String translatePath(String path, {bool requireRule = false}) {
-  final fn = _nativeTranslate();
   final input = toCString(path);
-  final resultPtr = fn(input);
-  freeCString(input);
-  if (resultPtr == nullptr) {
-    return path; // no rule matched
+  try {
+    final result = _translate(input);
+    if (result == nullptr) return path;
+    try {
+      return fromCString(result);
+    } finally {
+      freeCString(result);
+    }
+  } finally {
+    freeCString(input);
   }
-  final result = fromCString(resultPtr);
-  // The C side allocated the string with malloc; free it.
-  freeCString(resultPtr.cast<Uint8>());
-  return result;
 }
 
-/// [installHooks] attempts to install the low‑level syscall hooks.
-bool installHooks() {
-  return _nativeInstallHooks()();
-}
+/// Attempt to install the low-level syscall hooks.
+bool installHooks() => _installHooks() != 0;
 
-/// [ruleCount] returns the number of I/O rules currently installed.
-int ruleCount() {
-  return _nativeRuleCount()();
-}
+/// Return the number of I/O rules currently installed.
+int ruleCount() => _ruleCount();
 
-/// [clearRules] removes all previously added rules.
-void clearRules() {
-  _nativeClearRules()();
-}
+/// Remove all previously added rules.
+void clearRules() => _clearRules();
 
-/// [addRule] adds a single I/O redirection rule.
+/// Add a single I/O redirection rule.
 void addRule(String from, String to, {int uid = -1, int flags = 0}) {
-  final fn = _nativeRule();
-  final fromPtr = toCString(from);
-  final toPtr = toCString(to);
-  fn(fromPtr, toPtr, Int32(uid), Int32(flags));
-  freeCString(fromPtr);
-  freeCString(toPtr);
+  final fromPointer = toCString(from);
+  try {
+    final toPointer = toCString(to);
+    try {
+      _addRule(fromPointer, toPointer, uid, flags);
+    } finally {
+      freeCString(toPointer);
+    }
+  } finally {
+    freeCString(fromPointer);
+  }
 }

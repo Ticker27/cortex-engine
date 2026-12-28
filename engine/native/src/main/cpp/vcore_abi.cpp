@@ -1,5 +1,7 @@
 #include "vcore_abi.h"
 
+#include <cstdlib>
+#include <cstring>
 #include <unistd.h>
 
 #include "io_policy.h"

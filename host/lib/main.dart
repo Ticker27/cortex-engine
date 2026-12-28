@@ -174,9 +174,8 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   void initState() {
     super.initState();
-    // Initialise the native library once. This must happen before any FFI calls.
-    final lib = vcore.loadCortexLibrary();
-    // Optionally you could call nativeInit or other setup here.
+    // FFI bindings load libcortex.so lazily on first use. A missing native
+    // library must not prevent the dashboard from showing engine status.
     _refresh();
   }
 
@@ -240,10 +239,13 @@ class _DashboardPageState extends State<DashboardPage> {
         await _refresh();
       });
 
-  Future<void> _translate() async {
-    // Use the native FFI layer to translate the guest path.
-    final translated = vcore.translatePath(_probe);
-    _toast(translated);
+  void _translate() {
+    try {
+      final translated = vcore.translatePath(_probe);
+      _toast(translated);
+    } catch (e) {
+      _toast('translate failed: $e');
+    }
   }
 
   @override

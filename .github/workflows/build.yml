@@ -105,32 +105,46 @@ jobs:
         working-directory: host
         run: flutter pub get
 
+      - name: Analyze Dart
+        working-directory: host
+        run: flutter analyze --no-fatal-infos
+
       - name: Generate gradle wrapper
         working-directory: host/android
         run: gradle wrapper --gradle-version "${GRADLE_VERSION}"
 
       - name: Build guest sample
         working-directory: host/android
-        run: ./gradlew :samples:guest:assembleDebug --no-daemon 2>&1 | tee /tmp/flutter-host-build.log
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew :samples:guest:assembleDebug --no-daemon 2>&1 | tee /tmp/flutter-host-build.log
 
       - name: Build release APK (AOT libapp.so)
         working-directory: host/android
-        run: ./gradlew :app:assembleRelease --stacktrace --no-daemon -x lintVitalRelease -Ptarget-platform=android-arm64 2>&1 | tee -a /tmp/flutter-host-build.log
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleRelease --stacktrace --no-daemon -x lintVitalRelease -Ptarget-platform=android-arm64 2>&1 | tee -a /tmp/flutter-host-build.log
 
       - name: Verify apk
+        shell: bash
         run: |
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)
+          set -euo pipefail
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           APK=host/android/app/build/outputs/apk/release/app-release.apk
+          BADGING=/tmp/cortex-host-badging.txt
           ls -la "$APK"
           "$BT/apksigner" verify --verbose "$APK" 2>&1 | tee -a /tmp/flutter-host-build.log
-          "$BT/aapt2" dump badging "$APK" | tee -a /tmp/flutter-host-build.log | head -8
-          "$BT/aapt2" dump badging "$APK" | grep -q "minSdkVersion:'28'" \
+          "$BT/aapt2" dump badging "$APK" > "$BADGING"
+          head -8 "$BADGING" | tee -a /tmp/flutter-host-build.log
+          grep -q "minSdkVersion:'28'" "$BADGING" \
             || { echo "::error::minSdkVersion missing or wrong"; exit 1; }
-          "$BT/aapt2" dump badging "$APK" | grep -q "targetSdkVersion:'35'" \
+          grep -q "targetSdkVersion:'35'" "$BADGING" \
             || { echo "::error::targetSdkVersion missing or wrong"; exit 1; }
-          "$BT/aapt2" dump badging "$APK" | grep "native-code:" | grep -q "arm64-v8a" \
+          grep -q "native-code:.*arm64-v8a" "$BADGING" \
             || { echo "::error::arm64-v8a missing from the apk"; exit 1; }
-          if "$BT/aapt2" dump badging "$APK" | grep "native-code:" | grep -q "x86_64"; then
+          if grep -q "native-code:.*x86_64" "$BADGING"; then
             echo "::warning::x86_64 present; release target is arm64 only"
           fi
 
@@ -163,9 +177,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: cortex-host-apk
-          path: |
-            host/android/app/build/outputs/apk/release/*.apk
-            samples/guest/build/outputs/apk/debug/*.apk
+          path: host/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cortex-guest-sample
+          path: samples/guest/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
 

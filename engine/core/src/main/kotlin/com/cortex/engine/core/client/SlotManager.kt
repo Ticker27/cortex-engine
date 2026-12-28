@@ -65,23 +65,24 @@ class SlotManagerBinder : android.os.Binder() {
         val packageName = data.readString() ?: ""
         val requested = data.readInt()
 
-        val result: AcquireOutcome = if (requested in 0 until Engine.SLOT_COUNT) {
-            when (val r = Engine.slots.acquire(packageName, requested)) {
+        val result: AcquireOutcome = when {
+            requested == -1 -> when (val r = Engine.slots.acquire(packageName)) {
                 is com.cortex.engine.api.SlotResult.Acquired -> AcquireOutcome.Acquired(slotState(r.slot))
                 com.cortex.engine.api.SlotResult.NoFreeSlot -> AcquireOutcome.Busy
             }
-        } else {
-            when (val r = Engine.slots.acquire(packageName)) {
+            requested in 0 until Engine.SLOT_COUNT -> when (val r = Engine.slots.acquire(packageName, requested)) {
                 is com.cortex.engine.api.SlotResult.Acquired -> AcquireOutcome.Acquired(slotState(r.slot))
                 com.cortex.engine.api.SlotResult.NoFreeSlot -> AcquireOutcome.Busy
             }
+            else -> AcquireOutcome.Invalid
         }
 
         reply?.writeInt(resultCode(result))
         if (result is AcquireOutcome.Acquired) {
+            // Must match SlotManagerClient.acquire and CODE_LIST: id, package, generation.
             reply?.writeInt(result.slot.id)
-            reply?.writeLong(result.slot.generation)
             reply?.writeString(result.slot.packageName)
+            reply?.writeLong(result.slot.generation)
         }
         EngineLog.i(TAG, "acquire $packageName (requested=$requested) -> $result")
         return true
@@ -89,6 +90,10 @@ class SlotManagerBinder : android.os.Binder() {
 
     private fun release(data: Parcel, reply: Parcel?): Boolean {
         val slotId = data.readInt()
+        if (slotId !in 0 until Engine.SLOT_COUNT) {
+            reply?.writeInt(EngineContract.RESULT_SLOT_INVALID)
+            return true
+        }
         Engine.slots.release(slotId)
         EngineLog.i(TAG, "released slot $slotId")
         reply?.writeInt(EngineContract.RESULT_OK)
@@ -102,6 +107,10 @@ class SlotManagerBinder : android.os.Binder() {
      */
     private fun stop(data: Parcel, reply: Parcel?): Boolean {
         val slotId = data.readInt()
+        if (slotId !in 0 until Engine.SLOT_COUNT) {
+            reply?.writeInt(EngineContract.RESULT_SLOT_INVALID)
+            return true
+        }
         Engine.slots.release(slotId)
         notifySlotStop(slotId)
         EngineLog.i(TAG, "stopped slot $slotId")
@@ -178,56 +187,72 @@ object SlotManagerClient {
      * that as "cannot launch", never as "launch anyway".
      */
     fun awaitBound(context: Context, timeoutMs: Long = 3_000L): IBinder? {
-        synchronized(lock) {
-            binder?.let { return it }
-            if (binding) {
-                latch?.await(timeoutMs, TimeUnit.MILLISECONDS)
-                return binder
-            }
-        }
         val conn = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName, service: IBinder) {
                 synchronized(lock) {
-                    binder = service
-                    latch?.countDown()
+                    if (connection === this) {
+                        binder = service
+                        latch?.countDown()
+                    }
                 }
                 EngineLog.i(TAG, "connected to engine control service")
             }
 
             override fun onServiceDisconnected(name: ComponentName) {
                 synchronized(lock) {
-                    binder = null
-                    latch?.countDown()
+                    if (connection === this) {
+                        binder = null
+                        binding = false
+                        connection = null
+                        latch?.countDown()
+                        latch = null
+                    }
                 }
                 EngineLog.w(TAG, "engine control service disconnected")
             }
         }
-        synchronized(lock) {
-            if (binder != null) return binder
-            binding = true
-            connection = conn
-            latch = CountDownLatch(1)
-        }
 
-        val intent = Intent().setComponent(
-            ComponentName(context.packageName, CONTROL_SERVICE),
-        )
-        val bound = runCatching {
-            context.bindService(intent, conn, Context.BIND_AUTO_CREATE)
-        }.isSuccess
-        if (!bound) {
-            synchronized(lock) {
-                binding = false
-                latch?.countDown()
+        var bind = false
+        var waitLatch: CountDownLatch? = null
+        synchronized(lock) {
+            binder?.let { return it }
+            if (binding) {
+                waitLatch = latch
+            } else {
+                binding = true
+                connection = conn
+                latch = CountDownLatch(1)
+                waitLatch = latch
+                bind = true
             }
-            EngineLog.e(TAG, "bindService($CONTROL_SERVICE) failed")
-            return null
         }
 
-        synchronized(lock) {
-            latch?.await(timeoutMs, TimeUnit.MILLISECONDS)
-            return binder
+        if (bind) {
+            val intent = Intent().setComponent(
+                ComponentName(context.packageName, CONTROL_SERVICE),
+            )
+            val bound = runCatching {
+                context.bindService(intent, conn, Context.BIND_AUTO_CREATE)
+            }.isSuccess
+            if (!bound) {
+                synchronized(lock) {
+                    if (connection === conn) {
+                        binder = null
+                        binding = false
+                        connection = null
+                        latch?.countDown()
+                        latch = null
+                    }
+                }
+                EngineLog.e(TAG, "bindService($CONTROL_SERVICE) failed")
+                return null
+            }
         }
+
+        // Never hold [lock] while waiting: onServiceConnected needs the same
+        // lock before it can count down this latch.
+        waitLatch?.await(timeoutMs, TimeUnit.MILLISECONDS)
+        return synchronized(lock) { binder }
     }
 
     fun unbind(context: Context) {
@@ -236,6 +261,8 @@ object SlotManagerClient {
             connection = null
             binder = null
             binding = false
+            latch?.countDown()
+            latch = null
             current
         }
         if (conn != null) {
