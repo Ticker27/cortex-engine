@@ -11,6 +11,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: write
+
 env:
   GRADLE_VERSION: "8.11.1"
   NDK_VERSION: "27.0.12077973"
