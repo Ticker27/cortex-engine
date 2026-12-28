@@ -125,8 +125,14 @@ object GuestApplication {
         // The framework built the stub's Application before the engine was
         // attached, so this instance never got a base context. Attach the
         // process base once — ContextWrapper rejects a second call.
-        runCatching { app.attachBaseContext(context) }
-            .onFailure { EngineLog.e(TAG, "guest attachBaseContext failed", it) }
+        // attachBaseContext is protected, so it goes through reflection, like
+        // the mBase swap in GuestContext.
+        runCatching {
+            val method = Application::class.java
+                .getDeclaredMethod("attachBaseContext", Context::class.java)
+                .apply { isAccessible = true }
+            method.invoke(app, context)
+        }.onFailure { EngineLog.e(TAG, "guest attachBaseContext failed", it) }
 
         // Wrap the base context guest-owned before onCreate runs.
         GuestContext.wrapApplication(
