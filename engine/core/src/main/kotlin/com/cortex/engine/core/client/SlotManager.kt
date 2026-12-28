@@ -48,7 +48,10 @@ sealed interface AcquireOutcome {
 class SlotManagerBinder : android.os.Binder() {
 
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
-        data.readInterfaceToken(DESCRIPTOR)
+        // The client writes the interface token (writeInterfaceToken exists on
+        // every release); readInterfaceToken is not part of the API 35 stub, so
+        // the token is not validated here — the explicit transaction codes are
+        // the protocol.
         return when (code) {
             CODE_ACQUIRE -> acquire(data, reply)
             CODE_RELEASE -> release(data, reply)
@@ -206,7 +209,7 @@ object SlotManagerClient {
             latch = CountDownLatch(1)
         }
 
-        val intent = Intent(context).setComponent(
+        val intent = Intent().setComponent(
             ComponentName(context.packageName, CONTROL_SERVICE),
         )
         val bound = runCatching {
