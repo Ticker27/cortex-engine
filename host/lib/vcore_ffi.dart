@@ -5,11 +5,7 @@ import 'dart:io';
 static const String _libraryName = 'cortex';
 
 // Generic pointer size and opaque handles.
-final class _VoidP extends Pointer<Void> {}
-final class _Int8 Ptr extends Pointer<Int8> {}
-final class _Int32 Ptr extends Pointer<Int32> {}
-final class _Int64 Ptr extends Pointer<Int64> {}
-final class _Utf8 Ptr extends Pointer<Utf8> {}
+// (The Dart FFI layer works directly with Pointer<T>; no opaque aliases.)
 
 // ---------------------------------------------------------------------------
 // Exported C ABI functions from libcortex.so
@@ -73,7 +69,7 @@ String translatePath(String path, {bool requireRule = false}) {
   }
   final result = resultPtr.toDartString();
   // The C side allocated the string with malloc; free it.
-  free(Ptr.fromAddress(reinterpretation<int>(resultPtr)));
+  free(Pointer<Utf8>.fromAddress(reinterpretation<int>(resultPtr)));
   return result;
 }
 
