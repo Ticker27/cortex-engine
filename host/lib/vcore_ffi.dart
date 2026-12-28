@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 
@@ -25,18 +26,18 @@ DynamicLibrary loadCortexLibrary() {
 /// * to   – virtual path (guest sees this)
 /// * uid  – UID ( -1 = all )
 /// * flags – rule flags (kRecursive = 1 << 0, kDeny = 1 << 1)
-void Function(Pointer<Utf8>, Pointer<Utf8>, Int32, Int32) _nativeRule() =>
+void Function(Pointer<Uint8>, Pointer<Uint8>, Int32, Int32) _nativeRule() =>
     loadCortexLibrary()
         .lookup<NativeFunction<
-            void Function(Pointer<Utf8>, Pointer<Utf8>, Int32, Int32)>>(
+            void Function(Pointer<Uint8>, Pointer<Uint8>, Int32, Int32)>>(
             'vcore_add_io_rule')
         .asFunction();
 
 /// Translate a guest path using the rule table.
 /// Returns a newly allocated UTF‑8 string; the caller must free it with free().
-Pointer<Utf8> Function(Pointer<Utf8>) _nativeTranslate() =>
+Pointer<Uint8> Function(Pointer<Uint8>) _nativeTranslate() =>
     loadCortexLibrary()
-        .lookup<NativeFunction<Pointer<Utf8> Function(Pointer<Utf8>)>>(
+        .lookup<NativeFunction<Pointer<Uint8> Function(Pointer<Uint8>)>>(
             'vcore_translate_path')
         .asFunction();
 
@@ -71,17 +72,50 @@ Void Function(Int32) _nativeInit() =>
 // Helper utilities
 // ---------------------------------------------------------------------------
 
+/// Encode a Dart string as a NUL-terminated UTF‑8 C string in a
+/// `malloc`-allocated buffer. The caller must [freeCString] it.
+Pointer<Uint8> toCString(String s) {
+  final bytes = utf8.encode(s);
+  final buf = malloc<Uint8>(bytes.length + 1) as Pointer<Uint8>;
+  for (var i = 0; i < bytes.length; i++) {
+    buf[i] = bytes[i];
+  }
+  buf[bytes.length] = 0;
+  return buf;
+}
+
+/// Free a buffer produced by [toCString].
+void freeCString(Pointer<Uint8> buf) {
+  free(buf.cast<Void>());
+}
+
+/// Read a NUL-terminated UTF‑8 C string into a Dart string.
+/// The pointer must be freed by the caller (the C side allocates it with
+/// `malloc` and hands ownership to the caller).
+String fromCString(Pointer<Uint8> ptr) {
+  final bytes = <int>[];
+  var i = 0;
+  while (true) {
+    final b = ptr[i];
+    if (b == 0) break;
+    bytes.add(b);
+    i++;
+  }
+  return utf8.decode(bytes);
+}
+
 /// Translate a guest path and return the virtual path, or the original if no rule matches.
 String translatePath(String path, {bool requireRule = false}) {
   final fn = _nativeTranslate();
-  final input = Utf8Pointer.fromString(path);
+  final input = toCString(path);
   final resultPtr = fn(input);
+  freeCString(input);
   if (resultPtr == nullptr) {
     return path; // no rule matched
   }
-  final result = resultPtr.toDartString();
+  final result = fromCString(resultPtr);
   // The C side allocated the string with malloc; free it.
-  free(resultPtr.cast<Void>());
+  freeCString(resultPtr.cast<Uint8>());
   return result;
 }
 
@@ -103,7 +137,9 @@ void clearRules() {
 /// [addRule] adds a single I/O redirection rule.
 void addRule(String from, String to, {int uid = -1, int flags = 0}) {
   final fn = _nativeRule();
-  final fromPtr = Utf8Pointer.fromString(from);
-  final toPtr = Utf8Pointer.fromString(to);
+  final fromPtr = toCString(from);
+  final toPtr = toCString(to);
   fn(fromPtr, toPtr, Int32(uid), Int32(flags));
+  freeCString(fromPtr);
+  freeCString(toPtr);
 }

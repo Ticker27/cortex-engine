@@ -175,7 +175,7 @@ class _DashboardPageState extends State<DashboardPage> {
   void initState() {
     super.initState();
     // Initialise the native library once. This must happen before any FFI calls.
-    final lib = loadCortexLibrary();
+    final lib = vcore.loadCortexLibrary();
     // Optionally you could call nativeInit or other setup here.
     _refresh();
   }
