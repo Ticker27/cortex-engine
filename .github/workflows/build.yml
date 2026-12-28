@@ -107,7 +107,10 @@ jobs:
 
       - name: Analyze Dart
         working-directory: host
-        run: flutter analyze --no-fatal-infos
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter analyze --no-fatal-infos 2>&1 | tee /tmp/flutter-host-build.log
 
       - name: Generate gradle wrapper
         working-directory: host/android
