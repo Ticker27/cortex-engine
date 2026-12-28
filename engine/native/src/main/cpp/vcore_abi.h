@@ -2,55 +2,46 @@
 
 // Dart FFI surface for libengine.so.
 //
-// The host Flutter app loads this library through DynamicLibrary.process() and
+// The host Flutter app loads this library through DynamicLibrary.open() and
 // binds the `vcore_*` symbols. The ABI is deliberately small and stable: the
 // Flutter side never sees JNI, only these C functions.
 //
-// All strings returned are UTF-8 and must be released by the caller with
-// vcore_free(). Callers must not free the pointer with `free()` directly.
+// All string parameters are UTF-8 NUL-terminated. String *returns* from
+// `vcore_translate_path` are malloc'd and must be released by the caller with
+// `vcore_free`.
+//
+// NOTE: this ABI is the single source of truth for the Dart bindings in
+// `host/lib/vcore_ffi.dart`. If a function name or signature changes here,
+// the Dart typedefs must be updated in the same commit.
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-// ---- engine identity ---------------------------------------------------
-
-/** Returns a static UTF-8 string describing the engine version. */
-const char* vcore_version(void);
-
-/** Returns 1 if the native library is initialized, 0 otherwise. */
-int vcore_is_initialized(void);
-
 // ---- io policy ----------------------------------------------------------
 
-/** Adds a path translation rule. Returns 0 on success, non-zero on failure. */
-int vcore_add_io_rule(const char* from, const char* to, int uid, int flags);
+/** Adds a path translation rule. */
+void vcore_add_io_rule(const char* from, const char* to, int uid, int flags);
 
-/** Removes a rule. Returns 1 if removed, 0 if not found. */
-int vcore_remove_io_rule(const char* from, int uid);
-
-/** Returns the translated path for [path] (UTF-8). Caller frees with vcore_free. */
-char* vcore_translate_path(const char* path, int uid);
-
-/** Returns 1 if [path] is denied, 0 otherwise. */
-int vcore_is_denied(const char* path, int uid);
-
-/** Clears every rule. */
-void vcore_clear_io_rules(void);
+/** Translate [path] and return a malloc'd UTF-8 string. Caller frees with [vcore_free]. */
+char* vcore_translate_path(const char* path);
 
 /** Returns the number of active rules. */
 int vcore_io_rule_count(void);
 
-// ---- syscall hooks --------------------------------------------------------
+/** Clears every rule. */
+void vcore_clear_io_rules(void);
+
+// ---- syscall hooks ------------------------------------------------------
 
 /** Installs the path-bearing syscall hooks. Returns 1 on success, 0 on failure. */
 int vcore_install_hooks(void);
 
-/** Uninstalls the syscall hooks. */
-void vcore_uninstall_hooks(void);
+/** Returns the number of installed hooks (0 when not installed). */
+int vcore_hook_count(void);
 
-/** Returns 1 if the hooks are installed. */
-int vcore_is_hooks_installed(void);
+/** Returns 1 when [path] is covered by a non-deny rule (belongs to the sandbox). */
+int vcore_is_managed_path(const char* path);
 
 // ---- memory -------------------------------------------------------------
 

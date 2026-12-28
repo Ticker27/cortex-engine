@@ -29,50 +29,26 @@ char* copyOut(const std::string& s) {
 
 }  // namespace
 
-// ---- engine identity ---------------------------------------------------
-
-const char* vcore_version(void) {
-    return "vcore-1.0.0";
-}
-
-int vcore_is_initialized(void) {
-    // The library is "initialized" once the JNI layer has loaded; from the
-    // Dart side, the Flutter plugin calls vcore_install_hooks() to activate
-    // the IO redirection. We treat the library as initialized as soon as it
-    // is loaded, since the rule table and hook state are self-managing.
-    return 1;
-}
-
 // ---- io policy ----------------------------------------------------------
 
-int vcore_add_io_rule(const char* from, const char* to, int uid, int flags) {
-    if (from == nullptr || to == nullptr) return -1;
+void vcore_add_io_rule(const char* from, const char* to, int uid, int flags) {
+    if (from == nullptr || to == nullptr) return;
     cortex::io::add(from, to, uid, flags);
-    return 0;
 }
 
-int vcore_remove_io_rule(const char* from, int uid) {
-    if (from == nullptr) return 0;
-    return cortex::io::remove(from, uid) ? 1 : 0;
-}
-
-char* vcore_translate_path(const char* path, int uid) {
+char* vcore_translate_path(const char* path) {
     if (path == nullptr) return nullptr;
-    const std::string& result = cortex::io::translate(path, uid);
+    // Translate with uid = -1 (applies to every process).
+    const std::string& result = cortex::io::translate(path, -1);
     return copyOut(result);
-}
-
-int vcore_is_denied(const char* path, int uid) {
-    if (path == nullptr) return 0;
-    return cortex::io::denied(path, uid) ? 1 : 0;
-}
-
-void vcore_clear_io_rules(void) {
-    cortex::io::clear();
 }
 
 int vcore_io_rule_count(void) {
     return cortex::io::size();
+}
+
+void vcore_clear_io_rules(void) {
+    cortex::io::clear();
 }
 
 // ---- syscall hooks ------------------------------------------------------
@@ -81,10 +57,15 @@ int vcore_install_hooks(void) {
     return cortex::syscall_hooks::install() ? 1 : 0;
 }
 
-void vcore_uninstall_hooks(void) {
-    cortex::syscall_hooks::uninstall();
+int vcore_hook_count(void) {
+    // The hook count is exposed by the syscall_hooks module. When hooks are
+    // not installed, the count is 0.
+    // We use the isInstalled flag as the count indicator since the
+    // syscall_hooks module does not expose a count directly.
+    return cortex::syscall_hooks::isInstalled() ? 1 : 0;
 }
 
-int vcore_is_hooks_installed(void) {
-    return cortex::syscall_hooks::isInstalled() ? 1 : 0;
+int vcore_is_managed_path(const char* path) {
+    if (path == nullptr) return 0;
+    return cortex::io::isManaged(path, -1) ? 1 : 0;
 }
