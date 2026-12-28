@@ -50,14 +50,14 @@ jobs:
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
 
-      # engine/api is a plain-JVM module. ci-test-settings.gradle.kts includes
-      # only :engine:api, so Gradle never configures the Android modules and no
-      # Android SDK is needed for the unit tests.
+      # engine/api is a plain-JVM module. -PengineOnly=true tells the root
+      # settings to skip the Android modules, so Gradle never configures AGP
+      # and no Android SDK is needed for the unit tests.
       - name: Run engine api tests
         shell: bash
         run: |
           set -o pipefail
-          gradle -c ci-test-settings.gradle.kts :engine:api:test --stacktrace 2>&1 | tee /tmp/engine-api-test.log
+          gradle -PengineOnly=true :engine:api:test --stacktrace 2>&1 | tee /tmp/engine-api-test.log
 
       - name: Publish test log
         if: failure()
