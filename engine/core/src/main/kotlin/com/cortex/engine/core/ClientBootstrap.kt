@@ -50,6 +50,11 @@ object ClientBootstrap {
         if (!hooked) {
             EngineLog.e(TAG, "guest activity launch will not work in this process")
         }
+
+        // B5b: the framework already built the stub's Application before the
+        // engine was attached, so the guest Application is synthesized here —
+        // after the instrumentation, before any guest activity can launch.
+        com.cortex.engine.core.activity.GuestApplication.attachToProcess(Engine.context, config)
     }
 
     /**

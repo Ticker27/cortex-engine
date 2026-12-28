@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'vcore_ffi.dart' as vcore;
+
 /// Thin UI over the engine. Every call crosses the platform channel once and
 /// returns plain data; the engine never calls back into Dart while a guest app
 /// is running, so this page cannot be starved by guest code.
@@ -132,7 +134,24 @@ class EngineClient {
     );
     return result ?? const {};
   }
+
+  Future<List<Map<Object?, Object?>>> slots() async {
+    final result = await _channel.invokeMethod<List<Object?>>('slots');
+    return (result ?? const []).whereType<Map<Object?, Object?>>().toList();
+  }
+
+  Future<Map<Object?, Object?>> stop(int slot) async {
+    final result = await _channel.invokeMethod<Map<Object?, Object?>>(
+      'stop',
+      {'slot': slot},
+    );
+    return result ?? const {};
+  }
 }
+
+/// Wrapper that forwards a guest path to the native rule‑table translator.
+/// The underlying FFI call was initialised in [_DashboardPageState.initState].
+String vcoreTranslate(String path) => vcore.translatePath(path);
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
@@ -145,6 +164,7 @@ class _DashboardPageState extends State<DashboardPage> {
   final EngineClient _client = EngineClient();
   EngineStatus? _status;
   List<InstalledAppView> _apps = const [];
+  List<Map<Object?, Object?>> _slots = const [];
   String? _error;
   String _probe = '/data/data/com.example.guest/files/db.sqlite';
   List<String> _logs = const [];
@@ -154,6 +174,9 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   void initState() {
     super.initState();
+    // Initialise the native library once. This must happen before any FFI calls.
+    final lib = loadCortexLibrary();
+    // Optionally you could call nativeInit or other setup here.
     _refresh();
   }
 
@@ -162,11 +185,13 @@ class _DashboardPageState extends State<DashboardPage> {
       final status = await _client.status();
       final apps = await _client.apps();
       final logs = await _client.logs();
+      final slots = await _client.slots();
       if (!mounted) return;
       setState(() {
         _status = status;
         _apps = apps;
         _logs = logs;
+        _slots = slots;
         _error = null;
       });
     } on PlatformException catch (e) {
@@ -209,8 +234,15 @@ class _DashboardPageState extends State<DashboardPage> {
         _toast(result['ok'] == true ? 'slot 0 woken' : 'launch refused: ${result['error']}');
       });
 
+  Future<void> _stop(int slot) => _guard(() async {
+        final result = await _client.stop(slot);
+        _toast(result['ok'] == true ? 'slot $slot stopped' : 'stop failed: ${result['error']}');
+        await _refresh();
+      });
+
   Future<void> _translate() async {
-    final translated = await _client.translate(_probe);
+    // Use the native FFI layer to translate the guest path.
+    final translated = vcore.translatePath(_probe);
     _toast(translated);
   }
 
@@ -302,6 +334,29 @@ class _DashboardPageState extends State<DashboardPage> {
                 onPressed: _busy ? null : () => _launch(app),
                 child: const Text('Launch'),
               ),
+            ),
+          const SizedBox(height: 24),
+          Text('Slots', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          for (final slot in _slots)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text('slot ${slot['id']}'),
+              subtitle: Text(
+                slot['free'] == true
+                    ? 'free'
+                    : '${slot['package']} (gen ${slot['generation']})',
+              ),
+              trailing: FilledButton.tonal(
+                onPressed: _busy || slot['free'] == true ? null : () => _stop(slot['id'] as int),
+                child: const Text('Stop'),
+              ),
+            ),
+          if (_slots.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text('slot manager unreachable'),
             ),
           const SizedBox(height: 24),
           Text('Policy probe', style: Theme.of(context).textTheme.titleMedium),

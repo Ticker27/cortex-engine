@@ -1,0 +1,45 @@
+#include "vcore_abi.h"
+
+#include <unistd.h>
+
+#include "io_policy.h"
+#include "syscall_hooks.h"
+
+// Exported C ABI functions for Dart FFI and other native consumers.
+
+extern "C" {
+
+void vcore_add_io_rule(const char* from, const char* to, int uid, int flags) {
+    if (from == nullptr || to == nullptr) return;
+    cortex::io::add(from, to, uid, flags);
+}
+
+const char* vcore_translate_path(const char* path) {
+    if (path == nullptr) return nullptr;
+    std::string out = cortex::io::translate(path, static_cast<int>(getuid()));
+    // Return a newly allocated string; caller must free().
+    char* result = static_cast<char*>(malloc(out.size() + 1));
+    if (result) {
+        memcpy(result, out.c_str(), out.size());
+        result[out.size()] = '\0';
+    }
+    return result;
+}
+
+int vcore_io_rule_count() {
+    return static_cast<int>(cortex::io::size());
+}
+
+void vcore_clear_io_rules() {
+    cortex::io::clear();
+}
+
+bool vcore_install_syscall_hooks() {
+    // The hook implementations live in syscall_hooks.cpp, shared with the JNI
+    // bridge. The previous copy of this function referenced hook_* symbols that
+    // only existed inside jni_bridge.cpp's anonymous namespace and called
+    // installInline with the wrong arity — a native build break.
+    return cortex::syscall::installAll();
+}
+
+} // extern "C"

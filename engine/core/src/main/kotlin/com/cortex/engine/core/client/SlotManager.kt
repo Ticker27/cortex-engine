@@ -1,0 +1,312 @@
+package com.cortex.engine.core.client
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.IBinder
+import android.os.Parcel
+import com.cortex.engine.api.EngineContract
+import com.cortex.engine.api.ISlot
+import com.cortex.engine.core.Engine
+import com.cortex.engine.core.EngineLog
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * Multi-slot control plane (B5b).
+ *
+ * The `:engine` process owns the [com.cortex.engine.core.Engine.slots] pool and
+ * is the single authority for who occupies which slot: the host acquires a
+ * slot before launching, a slot is released when its guest activity is
+ * destroyed, and an explicit stop both releases and tells the slot process to
+ * tear the guest down. Every process talks to the authority through
+ * [SlotManagerBinder], never through its own private copy of the pool — two
+ * processes with separate allocators is exactly how a slot gets double-booked.
+ */
+
+/** One slot as the control plane sees it. */
+data class SlotState(
+    val id: Int,
+    val packageName: String?,
+    val generation: Long,
+) {
+    val isFree: Boolean get() = packageName == null
+}
+
+/** Outcome of an acquire attempt, mirroring [com.cortex.engine.api.SlotResult]. */
+sealed interface AcquireOutcome {
+    data class Acquired(val slot: SlotState) : AcquireOutcome
+    data object Busy : AcquireOutcome
+    data object Invalid : AcquireOutcome
+}
+
+/**
+ * Server side: answers `onTransact` directly, like every manager binder in this
+ * project — the wire contract is [EngineContract], no AIDL codegen.
+ */
+class SlotManagerBinder : android.os.Binder() {
+
+    override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+        data.readInterfaceToken(DESCRIPTOR)
+        return when (code) {
+            CODE_ACQUIRE -> acquire(data, reply)
+            CODE_RELEASE -> release(data, reply)
+            CODE_STOP -> stop(data, reply)
+            CODE_LIST -> list(reply)
+            else -> super.onTransact(code, data, reply, flags)
+        }
+    }
+
+    private fun acquire(data: Parcel, reply: Parcel?): Boolean {
+        val packageName = data.readString() ?: ""
+        val requested = data.readInt()
+
+        val result: AcquireOutcome = if (requested in 0 until Engine.SLOT_COUNT) {
+            when (val r = Engine.slots.acquire(packageName, requested)) {
+                is com.cortex.engine.api.SlotResult.Acquired -> AcquireOutcome.Acquired(slotState(r.slot))
+                com.cortex.engine.api.SlotResult.NoFreeSlot -> AcquireOutcome.Busy
+            }
+        } else {
+            when (val r = Engine.slots.acquire(packageName)) {
+                is com.cortex.engine.api.SlotResult.Acquired -> AcquireOutcome.Acquired(slotState(r.slot))
+                com.cortex.engine.api.SlotResult.NoFreeSlot -> AcquireOutcome.Busy
+            }
+        }
+
+        reply?.writeInt(resultCode(result))
+        if (result is AcquireOutcome.Acquired) {
+            reply?.writeInt(result.slot.id)
+            reply?.writeLong(result.slot.generation)
+            reply?.writeString(result.slot.packageName)
+        }
+        EngineLog.i(TAG, "acquire $packageName (requested=$requested) -> $result")
+        return true
+    }
+
+    private fun release(data: Parcel, reply: Parcel?): Boolean {
+        val slotId = data.readInt()
+        Engine.slots.release(slotId)
+        EngineLog.i(TAG, "released slot $slotId")
+        reply?.writeInt(EngineContract.RESULT_OK)
+        return true
+    }
+
+    /**
+     * Releases the slot and asks the slot process to destroy the guest
+     * activity. The slot's own destroy handler then finds the slot already
+     * free, so the release is idempotent.
+     */
+    private fun stop(data: Parcel, reply: Parcel?): Boolean {
+        val slotId = data.readInt()
+        Engine.slots.release(slotId)
+        notifySlotStop(slotId)
+        EngineLog.i(TAG, "stopped slot $slotId")
+        reply?.writeInt(EngineContract.RESULT_OK)
+        return true
+    }
+
+    private fun list(reply: Parcel?): Boolean {
+        val slots = Engine.slots.slots()
+        reply?.writeInt(slots.size)
+        slots.forEach { slot ->
+            reply?.writeInt(slot.id)
+            reply?.writeString(slot.packageName)
+            reply?.writeLong(slot.generation)
+        }
+        return true
+    }
+
+    private fun notifySlotStop(slotId: Int) {
+        val authority = EngineContract.proxyAuthority(Engine.context.packageName, slotId)
+        runCatching {
+            Engine.context.contentResolver.call(
+                android.net.Uri.parse("content://$authority"),
+                EngineContract.METHOD_SLOT_STOP,
+                null,
+                null,
+            )
+        }.onFailure { EngineLog.w(TAG, "slot $slotId stop notify failed: ${it.javaClass.simpleName}") }
+    }
+
+    private fun slotState(slot: ISlot): SlotState =
+        SlotState(slot.id, slot.packageName, slot.generation)
+
+    private fun resultCode(result: AcquireOutcome): Int = when (result) {
+        AcquireOutcome.Acquired -> EngineContract.RESULT_OK
+        AcquireOutcome.Busy -> EngineContract.RESULT_SLOT_BUSY
+        AcquireOutcome.Invalid -> EngineContract.RESULT_SLOT_INVALID
+    }
+
+    companion object {
+        const val TAG = "Cortex.SlotMgr"
+        const val DESCRIPTOR = "com.cortex.engine.SLOT"
+
+        const val CODE_ACQUIRE = IBinder.FIRST_CALL_TRANSACTION
+        const val CODE_RELEASE = CODE_ACQUIRE + 1
+        const val CODE_STOP = CODE_ACQUIRE + 2
+        const val CODE_LIST = CODE_ACQUIRE + 3
+    }
+}
+
+/**
+ * Client side: binds to the engine's control service and speaks the
+ * [SlotManagerBinder] protocol. Used by the host before every launch and by a
+ * slot process when its guest activity is destroyed.
+ */
+object SlotManagerClient {
+
+    private const val TAG = "Cortex.SlotClient"
+
+    /** Engine control service; lives in `engine/stub` and runs in `:engine`. */
+    const val CONTROL_SERVICE = "com.cortex.engine.stub.EngineControlService"
+
+    private val lock = Any()
+    @Volatile
+    private var binder: IBinder? = null
+    @Volatile
+    private var binding = false
+    private var latch: CountDownLatch? = null
+    private var connection: ServiceConnection? = null
+
+    /**
+     * Binds (once) and waits up to [timeoutMs] for the connection. Returns the
+     * binder, or null when the engine process is not reachable — callers treat
+     * that as "cannot launch", never as "launch anyway".
+     */
+    fun awaitBound(context: Context, timeoutMs: Long = 3_000L): IBinder? {
+        synchronized(lock) {
+            binder?.let { return it }
+            if (binding) {
+                latch?.await(timeoutMs, TimeUnit.MILLISECONDS)
+                return binder
+            }
+        }
+        val conn = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName, service: IBinder) {
+                synchronized(lock) {
+                    binder = service
+                    latch?.countDown()
+                }
+                EngineLog.i(TAG, "connected to engine control service")
+            }
+
+            override fun onServiceDisconnected(name: ComponentName) {
+                synchronized(lock) {
+                    binder = null
+                    latch?.countDown()
+                }
+                EngineLog.w(TAG, "engine control service disconnected")
+            }
+        }
+        synchronized(lock) {
+            if (binder != null) return binder
+            binding = true
+            connection = conn
+            latch = CountDownLatch(1)
+        }
+
+        val intent = Intent(context).setComponent(
+            ComponentName(context.packageName, CONTROL_SERVICE),
+        )
+        val bound = runCatching {
+            context.bindService(intent, conn, Context.BIND_AUTO_CREATE)
+        }.isSuccess
+        if (!bound) {
+            synchronized(lock) {
+                binding = false
+                latch?.countDown()
+            }
+            EngineLog.e(TAG, "bindService($CONTROL_SERVICE) failed")
+            return null
+        }
+
+        synchronized(lock) {
+            latch?.await(timeoutMs, TimeUnit.MILLISECONDS)
+            return binder
+        }
+    }
+
+    fun unbind(context: Context) {
+        synchronized(lock) {
+            val conn = connection
+            connection = null
+            binder = null
+            binding = false
+        }
+        if (conn != null) {
+            runCatching { context.unbindService(conn) }
+                .onFailure { EngineLog.w(TAG, "unbind failed: ${it.javaClass.simpleName}") }
+        }
+    }
+
+    fun acquire(context: Context, packageName: String, slotId: Int = -1): AcquireOutcome {
+        val binder = awaitBound(context) ?: return AcquireOutcome.Invalid
+        return transact(binder, SlotManagerBinder.CODE_ACQUIRE, {
+            writeString(packageName)
+            writeInt(slotId)
+        }) { reply ->
+            when (val code = reply.readInt()) {
+                EngineContract.RESULT_OK -> AcquireOutcome.Acquired(
+                    SlotState(reply.readInt(), reply.readString(), reply.readLong()),
+                )
+                EngineContract.RESULT_SLOT_BUSY -> AcquireOutcome.Busy
+                else -> AcquireOutcome.Invalid
+            }
+        } ?: AcquireOutcome.Invalid
+    }
+
+    fun release(context: Context, slotId: Int): Int {
+        val binder = awaitBound(context) ?: return EngineContract.RESULT_SLOT_INVALID
+        return transact(binder, SlotManagerBinder.CODE_RELEASE, { writeInt(slotId) }) {
+            reply -> reply.readInt()
+        } ?: EngineContract.RESULT_SLOT_INVALID
+    }
+
+    fun stop(context: Context, slotId: Int): Int {
+        val binder = awaitBound(context) ?: return EngineContract.RESULT_SLOT_INVALID
+        return transact(binder, SlotManagerBinder.CODE_STOP, { writeInt(slotId) }) {
+            reply -> reply.readInt()
+        } ?: EngineContract.RESULT_SLOT_INVALID
+    }
+
+    fun list(context: Context): List<SlotState> {
+        val binder = awaitBound(context) ?: return emptyList()
+        return transact(binder, SlotManagerBinder.CODE_LIST, {}) { reply ->
+            val count = reply.readInt()
+            (0 until count).map {
+                SlotState(reply.readInt(), reply.readString(), reply.readLong())
+            }
+        } ?: emptyList()
+    }
+
+    /**
+     * Fire-and-forget release for the slot process: the destroy path must never
+     * block the main thread on a binder handshake.
+     */
+    fun releaseAsync(context: Context, slotId: Int) {
+        Thread {
+            val code = release(context.applicationContext, slotId)
+            EngineLog.i(TAG, "async release slot $slotId -> $code")
+        }.start()
+    }
+
+    private fun <T> transact(
+        binder: IBinder,
+        code: Int,
+        write: Parcel.() -> Unit,
+        read: (Parcel) -> T,
+    ): T? = runCatching {
+        val data = Parcel.obtain()
+        val reply = Parcel.obtain()
+        try {
+            data.writeInterfaceToken(SlotManagerBinder.DESCRIPTOR)
+            write(data)
+            binder.transact(code, data, reply, 0)
+            read(reply)
+        } finally {
+            data.recycle()
+            reply.recycle()
+        }
+    }.onFailure { EngineLog.e(TAG, "transact $code failed", it) }.getOrNull()
+}

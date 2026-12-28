@@ -24,6 +24,12 @@ data class InstalledApp(
     val userId: Int = 0,
     val appId: Int = 0,
     val installedAt: Long = System.currentTimeMillis(),
+    /**
+     * Application class declared by the guest manifest (`android:name` on
+     * `<application>`). Guest manifests without one — like the sample — get the
+     * platform default. B5b's guest Application synthesis reads this.
+     */
+    val applicationClass: String = "android.app.Application",
 ) {
     val guestApkPath: String get() = RootLayout.guestApk(packageName)
     val guestDataDir: String get() = RootLayout.guestData(packageName, userId)
@@ -41,6 +47,7 @@ data class InstalledApp(
         put("userId", userId)
         put("appId", appId)
         put("installedAt", installedAt)
+        put("applicationClass", applicationClass)
     }
 
     /** Default launch target: the app's first declared activity. */
@@ -62,6 +69,7 @@ data class InstalledApp(
             userId = json.optInt("userId", 0),
             appId = json.optInt("appId", 0),
             installedAt = json.optLong("installedAt"),
+            applicationClass = json.optString("applicationClass", "android.app.Application"),
         )
 
         fun load(file: File): List<InstalledApp> {

@@ -90,6 +90,29 @@ class MainActivity : FlutterActivity() {
                         }
                     }
 
+                    "stop" -> {
+                        val slot = call.argument<Int>("slot")
+                        if (slot == null) {
+                            result.error("BAD_ARGS", "slot is required", null)
+                        } else {
+                            background(result) {
+                                val code = com.cortex.engine.core.client.SlotManagerClient.stop(this, slot)
+                                resultPayload(code == com.cortex.engine.api.EngineContract.RESULT_OK, null, "code=$code")
+                            }
+                        }
+                    }
+
+                    "slots" -> background(result) {
+                        com.cortex.engine.core.client.SlotManagerClient.list(this).map { state ->
+                            mapOf(
+                                "id" to state.id,
+                                "package" to state.packageName,
+                                "generation" to state.generation,
+                                "free" to state.isFree,
+                            )
+                        }
+                    }
+
                     else -> result.notImplemented()
                 }
             }
