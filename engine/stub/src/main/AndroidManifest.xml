@@ -24,6 +24,11 @@
             android:process=":engine" />
 
         <service
+            android:name="com.cortex.engine.stub.EngineControlService"
+            android:process=":engine"
+            android:exported="false" />
+
+        <service
             android:name="com.cortex.engine.stub.DaemonService"
             android:process=":engine"
             android:exported="false"

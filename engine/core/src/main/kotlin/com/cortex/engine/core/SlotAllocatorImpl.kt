@@ -47,6 +47,17 @@ class SlotAllocatorImpl(slotCount: Int) : ISlotAllocator {
         SlotResult.Acquired(free)
     }
 
+    override fun acquire(packageName: String, slotId: Int): SlotResult = synchronized(lock) {
+        // Re-entrant acquire: the same package asking twice keeps its slot.
+        slots.firstOrNull { it.packageName == packageName }?.let { return SlotResult.Acquired(it) }
+
+        val slot = slots.getOrNull(slotId) ?: return SlotResult.NoFreeSlot
+        if (!slot.isFree) return SlotResult.NoFreeSlot
+        slot.packageName = packageName
+        slot.generation = generations.incrementAndGet()
+        SlotResult.Acquired(slot)
+    }
+
     override fun release(slotId: Int) {
         synchronized(lock) {
             val slot = slots.getOrNull(slotId) ?: return

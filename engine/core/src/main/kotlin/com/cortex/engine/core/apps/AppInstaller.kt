@@ -69,6 +69,8 @@ object AppInstaller {
                 activities = info.activities?.map { it.name } ?: emptyList(),
                 userId = 0,
                 appId = uid.appId,
+                applicationClass = info.applicationInfo?.name
+                    ?: "android.app.Application",
             )
 
             writePackageConf(context, app)
@@ -155,6 +157,7 @@ object AppInstaller {
                 appendLine("userId=${app.userId}")
                 appendLine("apk=${app.guestApkPath}")
                 appendLine("data=${app.guestDataDir}")
+                appendLine("application=${app.applicationClass}")
                 app.activities.forEach { appendLine("activity=$it") }
             }
         )

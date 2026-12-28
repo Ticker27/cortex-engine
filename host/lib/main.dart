@@ -134,6 +134,19 @@ class EngineClient {
     );
     return result ?? const {};
   }
+
+  Future<List<Map<Object?, Object?>>> slots() async {
+    final result = await _channel.invokeMethod<List<Object?>>('slots');
+    return (result ?? const []).whereType<Map<Object?, Object?>>().toList();
+  }
+
+  Future<Map<Object?, Object?>> stop(int slot) async {
+    final result = await _channel.invokeMethod<Map<Object?, Object?>>(
+      'stop',
+      {'slot': slot},
+    );
+    return result ?? const {};
+  }
 }
 
 /// Wrapper that forwards a guest path to the native rule‑table translator.
@@ -151,6 +164,7 @@ class _DashboardPageState extends State<DashboardPage> {
   final EngineClient _client = EngineClient();
   EngineStatus? _status;
   List<InstalledAppView> _apps = const [];
+  List<Map<Object?, Object?>> _slots = const [];
   String? _error;
   String _probe = '/data/data/com.example.guest/files/db.sqlite';
   List<String> _logs = const [];
@@ -171,11 +185,13 @@ class _DashboardPageState extends State<DashboardPage> {
       final status = await _client.status();
       final apps = await _client.apps();
       final logs = await _client.logs();
+      final slots = await _client.slots();
       if (!mounted) return;
       setState(() {
         _status = status;
         _apps = apps;
         _logs = logs;
+        _slots = slots;
         _error = null;
       });
     } on PlatformException catch (e) {
@@ -216,6 +232,12 @@ class _DashboardPageState extends State<DashboardPage> {
   Future<void> _launchProbe() => _guard(() async {
         final result = await _client.launchProbe(0);
         _toast(result['ok'] == true ? 'slot 0 woken' : 'launch refused: ${result['error']}');
+      });
+
+  Future<void> _stop(int slot) => _guard(() async {
+        final result = await _client.stop(slot);
+        _toast(result['ok'] == true ? 'slot $slot stopped' : 'stop failed: ${result['error']}');
+        await _refresh();
       });
 
   Future<void> _translate() async {
@@ -312,6 +334,29 @@ class _DashboardPageState extends State<DashboardPage> {
                 onPressed: _busy ? null : () => _launch(app),
                 child: const Text('Launch'),
               ),
+            ),
+          const SizedBox(height: 24),
+          Text('Slots', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          for (final slot in _slots)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text('slot ${slot['id']}'),
+              subtitle: Text(
+                slot['free'] == true
+                    ? 'free'
+                    : '${slot['package']} (gen ${slot['generation']})',
+              ),
+              trailing: FilledButton.tonal(
+                onPressed: _busy || slot['free'] == true ? null : () => _stop(slot['id'] as int),
+                child: const Text('Stop'),
+              ),
+            ),
+          if (_slots.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text('slot manager unreachable'),
             ),
           const SizedBox(height: 24),
           Text('Policy probe', style: Theme.of(context).textTheme.titleMedium),

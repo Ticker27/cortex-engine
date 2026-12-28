@@ -20,14 +20,17 @@ host (Flutter)                                 :engine              :p0 .. :p3
 | path | role |
 |---|---|
 | `engine/api` | contracts only, no Android dependency — compiles on a bare JVM |
-| `engine/core` | role detection, registry, slot allocator, IO policy, proxy bridge |
-| `engine/stub` | the 16 manifest entry points (`ProxyActivity$P0..`, providers, daemon) |
-| `engine/native` | `libcortex.so` — IO policy table, arm64 inline hook, JNI bridge |
+| `engine/core` | role detection, registry, slot allocator, IO policy, proxy bridge, guest launch machinery (`activity/`, `apps/`, `client/`, `storage/`, `binfmt/`, `overlay/`, `roles/`) |
+| `engine/stub` | slot-process components: content providers, `ProxyActivity$P0..P3`, daemon, broadcast receiver, VPN service |
+| `engine/native` | `libcortex.so` — IO policy table, arm64 inline hook, JNI bridge, Dart-FFI ABI |
 | `engine/core/storage` | `RootLayout` — the on-device shell tree |
-| `host/` | Flutter app + `HostApp` + `MainActivity` bridge |
+| `host/` | Flutter app + `HostApp` + `MainActivity` bridge + the `host/android` Gradle project |
+| `samples/guest` | zero-dependency guest sample (manifest + `GuestActivity`) used by B5b launch paths |
+| `tools/audit.py` | static consistency audit — the first CI job |
 
-Two Gradle roots on purpose: `engine-build/` builds and tests the engine alone,
-`host/android/` pulls the same modules in when Flutter builds the APK.
+One Gradle root at `host/android/`: `settings.gradle.kts` includes `:engine:*` and
+`:samples:guest`, so the engine modules and the host APK build from the single
+settings file. There is no separate `engine-build/` root.
 
 ## On-device storage
 
@@ -58,9 +61,23 @@ Everything crossing a process boundary is in `EngineContract`:
 | `engine.v1.ping` | liveness probe |
 | `engine.v1.client_config` | parcelled `ClientConfig` |
 | `engine.v1.service_binder` | resolved binder |
+| `engine.v1.slot.acquire` / `release` / `stop` / `list` | slot control-plane methods on the engine's `SlotManagerBinder` (B5b) |
+| `engine.v1.slot_id` / `slot_package` / `slot_state` / `slot_states` / `slot_result` | slot control-plane payload keys |
 
 `EngineContract.VERSION` is written into every bundle; a mismatch returns
 `RESULT_VERSION_MISMATCH` instead of a null binder.
+
+The slot control plane (B5b): the `:engine` process is the single authority for
+slot bookkeeping. `SlotManagerBinder` answers acquire/release/stop/list against
+the engine's slot pool; the host binds to it through `EngineControlService`
+before every launch, a slot is released when its guest activity is destroyed,
+and `stop` both frees the slot and tells the slot process to finish the guest.
+The guest's `Application` is synthesized from the guest manifest at attach time
+(the framework builds the stub's Application before the engine attaches, so the
+guest instance is installed by swapping `ActivityThread.mInitialApplication`
+and `LoadedApk.mApplication`), and the guest's `PackageManager` is the real
+instance with its `IPackageManager` binder field swapped for an index-backed
+proxy.
 
 ## Status
 
@@ -68,11 +85,11 @@ Everything crossing a process boundary is in `EngineContract`:
 |---|---|---|
 | B0 | api + core contracts, slot allocator, registry | done |
 | B1 | stub components + provider bootstrap handshake | done |
-| B2 | ART entry-point hook (guest activity launch) | next |
+| B2 | ART entry-point hook (guest activity launch) | partial — arm64 inline hook for the six syscalls is in place and device-verified; a real relocator for ART entry points is still pending |
 | B3 | package/storage repository + guest classloader + launch | **verified on device** — see `docs/evidence/b3-guest-activity.png` |
 | B4 | guest Context + Resources (packageName, filesDir, asset manager) | **verified on device** — `docs/evidence/b4-guest-context.png` |
 | B5 | shell storage tree + enforced io policy (open/openat/mkdirat/statx) | **verified on device** — `docs/evidence/b5-shell-io.png`, `docs/logs/2026-12-05-b5-device.log` |
-| B4b | IO policy wired into `openat`/`faccessat` | partial (rule engine + hook skeleton) |
+| B4b | IO policy wired into `openat`/`faccessat` | implemented — the policy table is enforced through all six syscall hooks (`openat`, `open`, `open64`, `faccessat`, `mkdirat`, `statx`), exercised by the B5 device run |
 | B5b | guest Application + PackageManager, multi-slot | next |
 | B6 | UI polish, VPN routing, daemon hardening | — |
 
@@ -82,9 +99,10 @@ Native facts worth knowing before B2:
   PC-relative. That is deliberate: copying a prologue without relocating it
   produces a trampoline that jumps into the wrong address. B2 needs a real
   relocator (Dobby/xHook class) or a version table for ART entry offsets.
-- `installHooks()` currently hooks `openat` and `faccessat` only, and returns
-  false when neither patch lands. Anything that fails is logged, never silently
-  ignored.
+- `Native.installHooks()` installs inline hooks for `openat`, `open`, `open64`,
+  `faccessat`, `mkdirat` and `statx` (shared with the Dart-FFI surface in
+  `vcore_abi.cpp`). Each patch is logged; failures are reported and never
+  silently ignored.
 
 ## Device-verified behaviour (B3 + B4)
 
@@ -102,22 +120,25 @@ filesDir: /data/user/0/com.cortex/files/virtual/data/com.cortex.guest/files
 ```
 
 (`docs/evidence/b4-guest-context.png`, log in `docs/logs/2026-12-04-b4-device.log`).
-Still host-owned: `getApplicationContext()` and the package manager.
+B5b replaces the two remaining host-owned pieces: the engine synthesizes a guest
+`Application` (built from the guest manifest, attached to the activity thread) and
+swaps the guest's `PackageManager` for one answered from the engine package index,
+with the slot manager as the single launch/destroy authority.
 
 ## Build
 
 Toolchain pinned in CI: JDK 17, Gradle 8.11.1, AGP 8.7.3, Kotlin 2.0.21,
 Flutter 3.24.5, compileSdk/targetSdk 35, NDK 27.0.12077973, minSdk 28.
 
-Local:
+Local (the repo ships no Gradle wrapper; CI uses the runner's Gradle 8.11.1):
 
 ```bash
-# engine only (no Flutter needed)
-gradle :engine:core:assembleDebug
+# engine only (no Flutter needed) — run from the single Gradle root
+cd host/android && gradle :engine:core:assembleDebug
 
 # host APK — Gradle is the source of truth for the output path
 cd host && flutter pub get
-cd android && ./gradlew :app:assembleDebug
+cd android && gradle :app:assembleDebug
 # -> android/app/build/outputs/apk/debug/app-debug.apk
 ```
 

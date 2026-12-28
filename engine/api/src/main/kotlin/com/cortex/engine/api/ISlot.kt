@@ -21,6 +21,14 @@ sealed interface SlotResult {
 
 interface ISlotAllocator {
     fun acquire(packageName: String): SlotResult
+
+    /**
+     * Acquire a specific slot. Re-entrant for the owning package; a slot held
+     * by another package yields [SlotResult.NoFreeSlot] so callers can report
+     * "busy" instead of silently landing somewhere else.
+     */
+    fun acquire(packageName: String, slotId: Int): SlotResult
+
     fun release(slotId: Int)
     fun slotOf(packageName: String): ISlot?
     fun slots(): List<ISlot>

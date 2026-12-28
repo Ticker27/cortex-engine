@@ -134,7 +134,20 @@ object GuestLauncher {
     }
 
     fun launch(context: Context, slotId: Int, app: InstalledApp, activityClass: String): LaunchResult {
+        // B5b: the engine's slot manager is the single authority — never
+        // launch into a slot that was not acquired through it.
+        val slot = when (val outcome =
+            com.cortex.engine.core.client.SlotManagerClient.acquire(context, app.packageName, slotId)) {
+            is com.cortex.engine.core.client.AcquireOutcome.Acquired -> outcome.slot
+            com.cortex.engine.core.client.AcquireOutcome.Busy ->
+                return LaunchResult(false, "slot $slotId busy (${app.packageName})")
+            com.cortex.engine.core.client.AcquireOutcome.Invalid ->
+                return LaunchResult(false, "slot manager unreachable")
+        }
+        val slotId = slot.id
+
         if (!attach(context, slotId, app)) {
+            com.cortex.engine.core.client.SlotManagerClient.release(context, slotId)
             return LaunchResult(false, "attach failed for ${app.packageName}")
         }
 
@@ -154,6 +167,7 @@ object GuestLauncher {
             LaunchResult(true)
         } catch (t: Throwable) {
             EngineLog.e(TAG, "startActivity failed", t)
+            com.cortex.engine.core.client.SlotManagerClient.release(context, slotId)
             LaunchResult(false, t.message)
         }
     }
@@ -205,6 +219,19 @@ object GuestLauncher {
             libDir = context.applicationInfo.nativeLibraryDir,
             activities = listOf(ProbeGuestActivity.NAME),
         )
+
+        // The probe occupies a slot like any other guest: the control plane
+        // stays the single authority even on the diagnostic path.
+        val slot = when (val outcome =
+            com.cortex.engine.core.client.SlotManagerClient.acquire(context, probe.packageName, slotId)) {
+            is com.cortex.engine.core.client.AcquireOutcome.Acquired -> outcome.slot
+            com.cortex.engine.core.client.AcquireOutcome.Busy ->
+                return LaunchResult(false, "slot $slotId busy (probe)")
+            com.cortex.engine.core.client.AcquireOutcome.Invalid ->
+                return LaunchResult(false, "slot manager unreachable")
+        }
+        val slotId = slot.id
+
         val intent = Intent().apply {
             setClassName(context.packageName, stubClassFor(slotId))
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -216,6 +243,7 @@ object GuestLauncher {
             context.startActivity(intent)
             LaunchResult(true)
         } catch (t: Throwable) {
+            com.cortex.engine.core.client.SlotManagerClient.release(context, slotId)
             LaunchResult(false, t.message)
         }
     }
