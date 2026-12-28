@@ -11,6 +11,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: write
+
 env:
   GRADLE_VERSION: "8.11.1"
   NDK_VERSION: "27.0.12077973"
@@ -108,11 +111,28 @@ jobs:
 
       - name: Build guest sample
         working-directory: host/android
-        run: ./gradlew :samples:guest:assembleDebug --no-daemon
+        run: ./gradlew :samples:guest:assembleDebug --no-daemon 2>&1 | tee /tmp/flutter-host-build.log
 
       - name: Build release APK (AOT libapp.so)
         working-directory: host/android
-        run: ./gradlew :app:assembleRelease --stacktrace --no-daemon -x lintVitalRelease -Ptarget-platform=android-arm64
+        run: ./gradlew :app:assembleRelease --stacktrace --no-daemon -x lintVitalRelease -Ptarget-platform=android-arm64 2>&1 | tee -a /tmp/flutter-host-build.log
+
+      - name: Publish build log
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          curl -sf -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/git/refs" \
+            -d "{\"ref\":\"refs/heads/ci-build-log\",\"sha\":\"${{ github.sha }}\"}" || true
+          curl -sf -X PUT \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/contents/ci-flutter-build.log" \
+            -d "{\"message\":\"ci: flutter host build log\",\"content\":\"$(head -c 500000 /tmp/flutter-host-build.log | base64 -w0)\",\"branch\":\"ci-build-log\"}"
 
       - name: Verify apk
         run: |
