@@ -5,7 +5,9 @@ plugins {
 android {
     namespace = "com.cortex.engine.nativelib"
     compileSdk = 35
-    ndkVersion = "27.0.12077973"
+    // NDK version is pinned once in the root gradle.properties; the host root
+    // reads the same property name from its own file.
+    ndkVersion = providers.gradleProperty("ndkVersion").get()
 
     defaultConfig {
         minSdk = 28
@@ -18,6 +20,7 @@ android {
         ndk {
             // 32-bit needs a separate hook implementation. x86_64 exists so the
             // engine can be exercised on an emulator; the hook is inert there.
+            // The filter is shared with the host app through cortexAbis.
             abiFilters += (providers.gradleProperty("cortexAbis").orNull
                 ?: "arm64-v8a,x86_64").split(",")
         }
