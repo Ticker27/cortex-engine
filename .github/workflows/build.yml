@@ -114,7 +114,32 @@ jobs:
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "ndk;${NDK_VERSION}"
 
       - name: Assemble engine
-        run: gradle :engine:api:build :engine:core:assembleDebug :engine:stub:assembleDebug --stacktrace
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle :engine:api:build :engine:core:assembleDebug :engine:stub:assembleDebug --stacktrace 2>&1 | tee /tmp/engine-build.log
+
+      - name: Publish engine build log
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -e
+          curl -sf -X DELETE \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/git/refs/heads/ci-build-log" || true
+          curl -sf -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/git/refs" \
+            -d "{\"ref\":\"refs/heads/ci-build-log\",\"sha\":\"${{ github.sha }}\"}"
+          curl -sf -X PUT \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/contents/ci-engine-build.log" \
+            -d "{\"message\":\"ci: engine build log\",\"content\":\"$(head -c 500000 /tmp/engine-build.log | base64 -w0)\",\"branch\":\"ci-build-log\"}"
 
       - uses: actions/upload-artifact@v4
         with:
