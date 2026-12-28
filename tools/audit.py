@@ -501,8 +501,8 @@ def audit_dart_ffi() -> None:
         problems.append("Dart FFI does not import package:ffi for native allocation")
     if not re.search(r"^\s+ffi:\s*", pubspec, re.M):
         problems.append("host/pubspec.yaml is missing the ffi dependency")
-    if "_libraryName = 'libcortex.so'" not in dart:
-        problems.append("Dart FFI must open the packaged Android library libcortex.so")
+    if "_libraryName = 'libengine.so'" not in dart:
+        problems.append("Dart FFI must open the packaged Android library libengine.so")
 
     exported = set(re.findall(r"\b(vcore_[A-Za-z0-9_]+)\s*\(", header))
     bound = set(re.findall(r"['\"](vcore_[A-Za-z0-9_]+)['\"]", dart))
