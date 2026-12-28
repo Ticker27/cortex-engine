@@ -47,7 +47,7 @@ int hook_openat(int dirfd, const char* pathname, int flags, ...) {
         }
 
         const std::string translated = translateForCurrentUid(pathname);
-        return static_cast<int>(syscall(__NR_openat, dirfd, translated.c_str(), flags, mode));
+        return static_cast<int>(::syscall(__NR_openat, dirfd, translated.c_str(), flags, mode));
     }
     return g_orig_openat != nullptr ? g_orig_openat(dirfd, pathname, flags, mode) : -1;
 }
@@ -71,7 +71,7 @@ int hook_open(const char* pathname, int flags, ...) {
         return -1;
     }
     const std::string translated = translateForCurrentUid(pathname);
-    return static_cast<int>(syscall(__NR_openat, AT_FDCWD, translated.c_str(), flags, mode));
+    return static_cast<int>(::syscall(__NR_openat, AT_FDCWD, translated.c_str(), flags, mode));
 }
 
 int hook_faccessat(int dirfd, const char* pathname, int mode, int flags) {
@@ -83,19 +83,19 @@ int hook_faccessat(int dirfd, const char* pathname, int mode, int flags) {
     }
 
     const std::string translated = translateForCurrentUid(pathname);
-    return static_cast<int>(syscall(__NR_faccessat, dirfd, translated.c_str(), mode, flags));
+    return static_cast<int>(::syscall(__NR_faccessat, dirfd, translated.c_str(), mode, flags));
 }
 
 int hook_mkdirat(int dirfd, const char* pathname, mode_t mode) {
     if (pathname == nullptr) return -1;
     const std::string translated = translateForCurrentUid(pathname);
-    return static_cast<int>(syscall(__NR_mkdirat, dirfd, translated.c_str(), mode));
+    return static_cast<int>(::syscall(__NR_mkdirat, dirfd, translated.c_str(), mode));
 }
 
 int hook_statx(int dirfd, const char* pathname, int flags, unsigned int mask, void* buf) {
     if (pathname == nullptr) return -1;
     const std::string translated = translateForCurrentUid(pathname);
-    return static_cast<int>(syscall(__NR_statx, dirfd, translated.c_str(), flags, mask, buf));
+    return static_cast<int>(::syscall(__NR_statx, dirfd, translated.c_str(), flags, mask, buf));
 }
 
 void* resolve(const char* symbol) {
