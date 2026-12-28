@@ -55,7 +55,18 @@ jobs:
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "ndk;${NDK_VERSION}"
 
       - name: Assemble engine
-        run: gradle :engine:api:build :engine:core:assembleDebug :engine:stub:assembleDebug --stacktrace
+        run: |
+          set +e
+          gradle :engine:api:build :engine:core:assembleDebug :engine:stub:assembleDebug --stacktrace 2>&1 | tee /tmp/engine-build.log
+          exit ${PIPESTATUS[0]}
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: engine-build-log
+          path: /tmp/engine-build.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - uses: actions/upload-artifact@v4
         with:
