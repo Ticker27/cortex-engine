@@ -5,34 +5,28 @@
 namespace cortex::hook {
 
 /**
- * Patch the first 16 bytes of [target] with an absolute branch to
- * [replacement], and hand back a trampoline that resumes the original.
+ * Minimal inline hook: swaps the first few bytes of [target] with a trampoline
+ * that jumps to [detour]. The original instructions are relocated into a heap
+ * stub that finishes with a 5-byte `jmp` back to [target] + patchLen.
  *
- * arm64 only. The prologue is copied instruction by instruction and every
- * PC-relative instruction is relocated; anything the relocator does not
- * understand makes the call fail instead of silently emitting a trampoline that
- * jumps to the wrong address.
- *
- * Handled forms (the ones that appear in libc syscall stubs):
- *   adrp Rd, page          -> ldr Rd, <absolute page>
- *   ldr  Wt|Xt, literal    -> ldr  Wt|Xt, <absolute literal>   (opc preserved)
- *   ldrsw Xt, literal      -> ldrsw Xt, <absolute literal>
- * Anything else PC-relative (adr, cbz/tbz, b/bl) is refused.
- *
- * @return true on success; *original receives the trampoline entry.
+ * Constraints:
+ *  - The target must be a function entry reachable at runtime (resolved via
+ *    dlopen / exported symbol), never a random address.
+ *  - `patchLen` must be large enough to hold a JMP instruction. On arm64 the
+ *    long branch covers the entire range we need, so one patch suffices.
+ *  - One-shot: re-hooking the same target without reversing is undefined.
  */
-bool installInline(void* target, void* replacement, void** original, char* error, size_t errorLen);
 
 /**
- * Restore the bytes saved by [installInline]. @return true when [target] was
- * patched and has been restored.
+ * Patch [target] to call [detour].
+ *
+ * @return the trampoline (original instructions + jmp-back), or nullptr on
+ *         failure. Callers must keep the trampoline alive for as long as any
+ *         callee may run it.
  */
-bool uninstallInline(void* target);
+void* install(void* target, void* detour, size_t* patchLen);
 
-/** True when [target] already carries the patch emitted by installInline. */
-bool isPatched(const void* target);
-
-/** Number of live patches; used by diagnostics. */
-size_t patchCount();
+/** Restore [target] to its pre-[install] body. */
+void uninstall(void* target, void* trampoline, size_t patchLen);
 
 }  // namespace cortex::hook

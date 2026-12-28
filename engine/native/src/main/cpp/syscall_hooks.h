@@ -1,29 +1,34 @@
 #pragma once
 
-namespace cortex::syscall {
+namespace cortex::syscall_hooks {
 
 /**
- * Install inline hooks for the libc path-bearing syscall wrappers the IO policy
- * enforces.
+ * I/O path redirection at the syscall boundary.
  *
- * Coverage is deliberately wider than the original six-syscall set: an
- * `unlink`/`rename`/`chmod` that bypasses the policy lets a guest delete or
- * rewrite files it was never mapped to, so every wrapper that takes a path is
- * hooked and every hook consults the deny table — not just the open family.
+ * The engine intercepts every libc wrapper that takes a path and, before the
+ * underlying syscall is issued, consults the native [io_policy] rule table:
  *
- * Relative paths are resolved against their `dirfd` (or the cwd for
- * `AT_FDCWD`) *before* translation, using raw syscalls, so a guest cannot slip
- * a host path past the policy by leaving off the leading `/`.
+ *  1. `denied(path, uid)` — the rule set refuses access. Return `EACCES`.
+ *  2. `translate(path, uid)` — the rule set rewrites the path into the host's
+ *     virtual directory. Translate *and* proceed with the real syscall.
+ *  3. Otherwise the original path is used unchanged.
  *
- * Shared by the JNI bridge (`Native.installHooks()`) and the Dart-FFI surface
- * (`vcore_install_syscall_hooks`), so both entry points patch the same set.
+ * Relative paths are resolved against the process's cwd with a raw syscall
+ * first, so translation never runs on a path that could be re-expanded and
+ * re-translated (which would loop between the hook and the policy table).
  *
- * @return true when every critical hook landed (openat, open, faccessat,
- *         mkdirat, unlinkat, renameat, statx).
+ * The hook set is installed once per process, by [install]. It is
+ * deliberately small: every libc wrapper that crosses a filesystem boundary
+ * is covered, and nothing else is touched.
  */
-bool installAll();
 
-/** Number of hooks currently patched; used by diagnostics and tests. */
-int installedCount();
+/** Install path hooks on all covered libc wrappers. Idempotent. */
+bool install();
 
-}  // namespace cortex::syscall
+/** Remove the hooks. Idempotent. Does not clear the policy table. */
+void uninstall();
+
+/** @return true when [install] has run in this process. */
+bool isInstalled();
+
+}  // namespace cortex::syscall_hooks
