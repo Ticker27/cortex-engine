@@ -65,11 +65,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          curl -s -X POST \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${{ github.repository }}/contents/ci-engine-build.log" \
-            -d "{\"message\":\"ci: engine build log\",\"content\":\"$(base64 -w0 /tmp/engine-build.log)\",\"branch\":\"ci-build-log\"}"
+          git config user.name "ci-bot"
+          git config user.email "ci-bot@localhost"
+          git checkout -b ci-build-log
+          cp /tmp/engine-build.log ci-engine-build.log
+          git add ci-engine-build.log
+          git commit -m "ci: engine build log"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" HEAD:ci-build-log
 
       - uses: actions/upload-artifact@v4
         with:
