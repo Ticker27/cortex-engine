@@ -11,6 +11,13 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
     }
+    // Register the shared version catalog so `alias(libs.plugins.*)` resolves
+    // in every module of this root (engine/*, samples/guest).
+    versionCatalogs {
+        create("libs") {
+            from(files("gradle/libs.versions.toml"))
+        }
+    }
 }
 
 rootProject.name = "cortex-engine"
