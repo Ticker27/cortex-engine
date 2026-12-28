@@ -66,11 +66,13 @@ class SlotAllocatorTest {
     fun `a released slot mints a fresh token`() {
         val pool = SlotAllocator(1)
         val first = acquired(pool.acquire("a"))
-        assertTrue(pool.release(first.id, first.token))
+        // Capture the minted token before release resets it to 0.
+        val firstToken = first.token
+        assertTrue(pool.release(first.id, firstToken))
         val second = acquired(pool.acquire("b"))
 
-        assertNotEquals(first.token, second.token)
-        assertFalse(pool.release(second.id, first.token))
+        assertNotEquals(firstToken, second.token)
+        assertFalse(pool.release(second.id, firstToken))
         assertTrue(pool.release(second.id, second.token))
     }
 
