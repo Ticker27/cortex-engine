@@ -59,14 +59,27 @@ jobs:
           set -o pipefail
           gradle -c ci-test-settings.gradle.kts :engine:api:test --stacktrace 2>&1 | tee /tmp/engine-api-test.log
 
-      - name: Upload test log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: engine-api-test-log
-          path: /tmp/engine-api-test.log
-          if-no-files-found: ignore
-          retention-days: 14
+      - name: Publish test log
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -e
+          curl -sf -X DELETE \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/git/refs/heads/ci-build-log" || true
+          curl -sf -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/git/refs" \
+            -d "{\"ref\":\"refs/heads/ci-build-log\",\"sha\":\"${{ github.sha }}\"}"
+          curl -sf -X PUT \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/contents/ci-engine-test.log" \
+            -d "{\"message\":\"ci: engine api test log\",\"content\":\"$(head -c 500000 /tmp/engine-api-test.log | base64 -w0)\",\"branch\":\"ci-build-log\"}"
 
       - uses: actions/upload-artifact@v4
         if: always()
