@@ -29,6 +29,9 @@ object EngineContract {
     /** Provider method: handshake / liveness probe. */
     const val METHOD_PING: String = "engine.v1.ping"
 
+    /** Provider method: the engine stopped a slot and the client must tear down. */
+    const val METHOD_SLOT_STOP: String = "engine.v1.slot_stop"
+
     // --- bundle keys --------------------------------------------------------
 
     const val KEY_CONTRACT_VERSION: String = "engine.contract.version"

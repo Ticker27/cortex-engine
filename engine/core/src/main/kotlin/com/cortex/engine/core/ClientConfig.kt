@@ -20,7 +20,7 @@ class ClientConfig(
     override val sourceDir: String,
     override val nativeLibDir: String,
     val guestApkPath: String,
-    val guestDataDir: String,
+    override val guestDataDir: String,
     override val slotToken: Long,
     override val contractVersion: Int = EngineContract.VERSION,
 ) : IClientConfig, Parcelable {
